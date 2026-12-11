@@ -26,6 +26,8 @@ Manche Bot-Schutzdienste lehnen diese Abfragen ab. Antwortet http:// mit einem F
 
 Weil spurlos fremde Seiten öffnet, läuft Chromium in seiner eigenen Sandbox, wo das System eine erlaubt (macOS, Windows, Linux mit User-Namespaces). Fehlt sie, meldet spurlos das auf stderr. Im Docker-Image läuft Chromium ohne Sandbox, dort ist der Container als Benutzer `node` die Grenze; prüfe unbekannte Seiten unter Linux am besten so. Downloads einer Seite nimmt spurlos nicht an.
 
+Während des Aufrufs zeigt spurlos auf stderr eine Zeile mit einem drehenden Rad und dem, was gerade passiert (Browser starten, Seite laden, Maus bewegen und scrollen, Impressum, Datenschutz und http:// aufrufen), aber nur, wenn stderr ein Terminal ist. In einer Pipe, einer Datei oder einem CI-Log erscheint davon nichts, und vor dem Bericht ist die Zeile wieder weg.
+
 Der HTML-Bericht enthält alle Befunde, die grünen Prüfungen zugeklappt, und am Ende ein Bildschirmfoto der Seite, so wie ein Besucher sie zuerst sieht, samt Cookie-Banner. Er lädt nichts nach und enthält kein JavaScript, lässt sich also auch offline öffnen oder per Mail verschicken. Mehrere Adressen stehen in einer Seite untereinander. Das PDF ist derselbe Bericht, gedruckt vom Chromium, das spurlos ohnehin nutzt, im Format A4 und immer hell, jede Adresse ab einer neuen Seite. Das Bildschirmfoto macht spurlos nur für HTML und PDF; in `--json` steht es nicht. Beim Drucken ist JavaScript aus und jede Anfrage gesperrt.
 
 ## Global Privacy Control

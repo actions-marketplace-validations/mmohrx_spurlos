@@ -338,7 +338,12 @@ export type ScanOptions = {
   mobile?: boolean
   /** say no to selling and sharing, as a browser with Global Privacy Control does: Sec-GPC: 1, navigator.globalPrivacyControl */
   gpc?: boolean
+  /** told what the scan does now, for a progress line in the terminal */
+  onStep?: (step: Step) => void
 }
+
+/** the parts of a scan that take a while, in their order */
+export type Step = 'browser' | 'load' | 'move' | 'legal'
 
 /**
  * The host names and holder of the certificate Chromium got for the page, from the connection it already has: no
@@ -399,6 +404,7 @@ export async function launch(): Promise<{ browser: Browser; sandbox: boolean }> 
 
 /** Opens the URL in a fresh browser, as a first-time visitor who clicks nothing, and records what happens. */
 export async function scan(url: string, options: ScanOptions = {}): Promise<Scan> {
+  options.onStep?.('browser')
   const { browser, sandbox } = await launch()
   // A page that blocks its own renderer (an endless loop) would hold every call into it, and with it the scan and an
   // MCP slot, for good: closing the browser ends them all
@@ -470,6 +476,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
       async s => (await s.send('Network.enable'), s),
       () => undefined,
     )
+    options.onStep?.('load')
     const response = await page.goto(url, { waitUntil: 'load' })
     if (!response) throw new Error(NO_RESPONSE)
     // the login page is not the site: say so instead of checking it
@@ -499,6 +506,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
         () => undefined,
       )
     moving = true
+    options.onStep?.('move')
     const before = requests.length
     const quiet = await firstMove(page, requests, options.settleMs ?? 10_000)
     for (const r of requests.slice(before)) r.afterMove = true
@@ -596,6 +604,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
     const tls = await response.securityDetails()
     const finalUrl = page.url()
     const names = tls?.validTo && finalUrl.startsWith('https:') ? await certificateNames(cdp, finalUrl) : {}
+    options.onStep?.('legal')
     const visitor = await documentsOnly(browser, url, options)
     await Promise.all(sizes)
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In a terminal, spurlos now shows a turning wheel on stderr while it checks, with the step it is on and, for several addresses, which one. Nothing of it goes into a pipe, a file or a CI log.
 - The Docker image and the action now run on Node 26, the current LTS, instead of Node 24.
 
 ## 0.6.0 – 2026-11-25
