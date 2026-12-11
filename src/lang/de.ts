@@ -1,4 +1,4 @@
-import type { AccessApi, FingerprintApi } from '../scan.ts'
+import type { AccessApi, FingerprintApi, Step } from '../scan.ts'
 import type { AccessibilityProblem, FormFinding, Leak, MobileProblem, HttpRedirect, LegalKind, Level, OwnReason, ResourceFinding, Result } from '../checks.ts'
 import { AUTH_REJECTED, AUTH_REQUIRED, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
 import { plural } from './plural.ts'
@@ -263,6 +263,7 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
   legalNotChecked: 'nicht geprüft',
   legalUnreachable: (error: string) => `nicht erreichbar (${error})`,
   noResponse: 'keine Antwort',
+  step: { browser: 'Browser starten', load: 'Seite laden', move: 'Maus bewegen und scrollen', legal: 'Impressum, Datenschutz und http:// aufrufen' } satisfies Record<Step, string>,
   noSandbox: 'Hinweis: Chromium lief ohne Sandbox, weil das System keine erlaubt. Prüfe fremde Seiten dann am besten im Docker-Image.',
   legalOk: 'erreichbar',
   legalStatus: (status: number) => `antwortet mit Status ${status}`,

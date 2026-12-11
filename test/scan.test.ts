@@ -284,6 +284,12 @@ describe('scan', { timeout: 30_000 }, () => {
     expect(Buffer.from(s.screenshot ?? '', 'base64').subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]))
   })
 
+  test('says each step as it starts, in order', async () => {
+    const steps: string[] = []
+    await scan(`${SITE}/`, { setup: offline, fetch: redirects, onStep: step => steps.push(step) })
+    expect(steps).toEqual(['browser', 'load', 'move', 'legal'])
+  })
+
   test('the page sees a regular Chrome with spurlos added, the side requests an open bot', async () => {
     seen.length = 0
     fetched.length = 0

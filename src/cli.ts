@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { parseArgs } from 'node:util'
+import { parseArgs, styleText } from 'node:util'
 import { compare, findings, runChecks, type Result } from './checks.ts'
 import { LANGS, MESSAGES, pickLang } from './lang/index.ts'
 import { serve } from './mcp.ts'
 import { pdf } from './pdf.ts'
 import { banner, clean, htmlReports, jsonReports, sarifReports, text, type Report } from './report.ts'
-import { firstLine, messageOf, ownHosts, scan, toUrl, warnsNoSandbox } from './scan.ts'
+import { firstLine, messageOf, ownHosts, scan, toUrl, warnsNoSandbox, type Step } from './scan.ts'
 
 // colors only in a terminal that wants them: tty.hasColors() honours NO_COLOR, FORCE_COLOR and TERM
 const color = process.stdout.isTTY && process.stdout.hasColors()
@@ -118,6 +118,35 @@ async function readBaseline(file: string): Promise<(url: string, finalUrl: strin
   }
 }
 
+/**
+ * A turning wheel and what the scan does now, on stderr and only in a terminal: nothing of it reaches a pipe, a file
+ * or a CI log. The line is wiped before anything else gets written.
+ */
+function spinner(label: string): { step: (step: Step) => void; stop: () => void } | undefined {
+  if (!process.stderr.isTTY) return undefined
+  const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+  const wheel = (s: string) => (process.stderr.hasColors() ? styleText('cyan', s, { validateStream: false }) : s)
+  let i = 0
+  let doing = ''
+  const draw = () => {
+    // one line only: a wrapped one would not be wiped by \r
+    const line = clean(`${label}${doing ? ` – ${doing}` : ''}`).slice(0, Math.max(0, (process.stderr.columns || 80) - 3))
+    process.stderr.write(`\r\x1b[K${wheel(frames[i++ % frames.length]!)} ${line}`)
+  }
+  draw()
+  const timer = setInterval(draw, 80)
+  return {
+    step: step => {
+      doing = say.step[step]
+      draw()
+    },
+    stop: () => {
+      clearInterval(timer)
+      process.stderr.write('\r\x1b[K')
+    },
+  }
+}
+
 async function check(args: string[]) {
   if ([values.json, values.html, values.pdf, values.sarif].filter(Boolean).length > 1) {
     console.error(`spurlos: ${say.oneFormat}`)
@@ -178,9 +207,10 @@ async function check(args: string[]) {
   const reports: Report[] = []
   let failed = false
   // one after the other: each scan starts its own Chromium
-  for (const url of urls) {
+  for (const [i, url] of urls.entries()) {
+    const progress = spinner(`${urls.length > 1 ? `(${i + 1}/${urls.length}) ` : ''}${new URL(url).host}`)
     try {
-      const s = await scan(url, { ...(ua ? { userAgent: ua } : {}), ...(auth ? { auth } : {}), ...(screenshot ? { screenshot } : {}), ...(own.length ? { own } : {}), ...(values.mobile ? { mobile: true } : {}), ...(values.gpc ? { gpc: true } : {}) })
+      const s = await scan(url, { ...(ua ? { userAgent: ua } : {}), ...(auth ? { auth } : {}), ...(screenshot ? { screenshot } : {}), ...(own.length ? { own } : {}), ...(values.mobile ? { mobile: true } : {}), ...(values.gpc ? { gpc: true } : {}), ...(progress ? { onStep: progress.step } : {}) }).finally(() => progress?.stop())
       const results = runChecks(s)
       const before = baseline?.(s.url, s.finalUrl, urls.length === 1)
       reports.push({ scan: s, results, ...(before && baselineFile ? { compare: { file: baselineFile, comparison: compare(results, before), before } } : {}) })
