@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 – 2026-12-18
 
 - In a terminal, spurlos now shows a turning wheel on stderr while it checks, with the step it is on and, for several addresses, which one. Nothing of it goes into a pipe, a file or a CI log.
 - The Docker image and the action now run on Node 26, the current LTS, instead of Node 24.
+- The browser is now Chromium 160 (Playwright 1.66), and the list of public suffixes that decides which servers belong to the site is up to date (tldts 7.6.8).
 
 ## 0.6.0 – 2026-11-25
 
