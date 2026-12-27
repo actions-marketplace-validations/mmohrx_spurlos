@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The MCP tool `scan` describes itself more briefly, with its checks in groups, and now says what it cannot do: tell what loads after accepting or refusing, or log in.
+
 ## 0.10.0 – 2026-12-27
 
 - The GitHub Action works again: its setup failed with “No pnpm version is specified” before any check. CI now runs the action itself.

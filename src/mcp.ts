@@ -17,13 +17,14 @@ const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const TOOL = {
   name: 'scan',
   title: 'spurlos: check a website',
-  description:
-    'Opens a website in a fresh browser like a first-time visitor who clicks nothing, and reports what happens before any consent: ' +
-    'requests to third-party servers, trackers cloaked by CNAME included, which cookie banner loads, whether it offers to refuse without a click, and what Google Consent Mode and the IAB TCF report, cookies and browser storage, email addresses, values of the page address or the cookie IDs of other servers (cookie syncing) sent to third parties, scripts that fingerprint the browser or ask for permissions on load, whether Impressum and privacy policy are ' +
-    'linked and reachable and whether the policy names the services found, HTTPS and certificate, security headers and how tight the CSP is, files embedded over http or without ' +
-    'integrity, where forms send to, software versions the site discloses, whether it tells search engines noindex, accessibility basics, and how much the page loads and how long it takes. ' +
-    'Each check gets a traffic light (red, yellow, green). Passive only: it loads the page, opens the legal pages via their links ' +
-    'and asks http:// once and DNS for the CNAMEs of the site\'s subdomains. It is a technical pre-check, not legal advice: say so when passing the result on. Takes 5 to 30 seconds.',
+  description: `Opens a website in a fresh browser like a first-time visitor who clicks nothing, and reports what happens before any consent. Each check gets a traffic light (red, yellow, green):
+- Tracking: third-party servers, trackers cloaked by CNAME, cookies and browser storage, data passed on to third parties, fingerprinting, permission requests
+- Consent: which cookie banner loads, whether it offers a button to refuse right away, what Google Consent Mode and the IAB TCF report
+- Legal pages: whether Impressum and privacy policy are linked and reachable, and whether the policy names the services found
+- Security: HTTPS and certificate, security headers, embedded files, form targets, disclosed software versions
+- Also: noindex, mobile, accessibility basics, load size and time
+
+Use it to see what a public page loads before consent. It cannot tell what loads after accepting or refusing, and it cannot log in. Passive only: it loads the page, opens the legal pages via their links, asks http:// once and DNS for the CNAMEs of the site's subdomains. Takes 5 to 30 seconds. It is a technical pre-check, not legal advice: say so when passing the result on.`,
   inputSchema: {
     type: 'object',
     properties: {
