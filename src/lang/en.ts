@@ -7,7 +7,7 @@ const en: Messages = {
   usage: langs => `spurlos <url> [<url> …] [--lang ${langs}] [--verbose] [--json | --html | --pdf | --sarif]
         [-o <file> …] [--baseline <file>] [--auth <user:password>]
         [--user-agent <string>] [--own <host> …] [--mobile] [--gpc]
-        [--pages <n>]
+        [--gpc-diff] [--pages <n>]
 spurlos mcp [--lang ${langs}] [--user-agent <string>]
 spurlos install-browser
 
@@ -40,6 +40,8 @@ Several addresses are checked one after the other, with a report each.
                 Chrome on Android
   --gpc         open the site with Global Privacy Control (Sec-GPC: 1),
                 the signal against selling and sharing the data
+  --gpc-diff    open the site twice without and twice with Global Privacy
+                Control, and show what goes away with the signal
   --pages       check up to that many pages, 10 at most: the one given and
                 subpages it links to, with a report each
   --help        this help
@@ -93,6 +95,15 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
       : reason.startsWith(`${REFUSED} `) ? `The page turned the request away with status ${reason.slice(REFUSED.length + 1)}, often because of a bot check. Its error page says nothing about what visitors get. If it is your site, let spurlos through the bot check.`
       : reason
     }`,
+  gpcDiffAlone: '--gpc-diff opens the site without and with GPC itself, and does not go with --gpc or --pages.',
+  gpcVisits: 'to compare without and with GPC',
+  gpcFailed: (url, reason) => `${url} could not be compared with and without GPC: ${reason}`,
+  gpcDiff: (gone, stays, fresh) =>
+    !gone && !stays && !fresh ? 'With Global Privacy Control: no difference, there are no findings on tracking without the signal either.'
+    : !gone && !fresh ? `With Global Privacy Control: no difference, ${stays === 1 ? 'the one finding on tracking stays' : `all ${stays} findings on tracking stay`}.`
+    : `With Global Privacy Control: ${plural(gone, 'finding', 'findings')} on tracking fewer, ${stays} ${stays === 1 ? 'stays' : 'stay'}, ${fresh} new.`,
+  gpcGone: 'goes away with GPC',
+  gpcFresh: 'only with GPC',
   invalidPages: (value, max) => `--pages needs a number from 1 to ${max}, not ${value}.`,
   skipped: (url, reason) => `${url} left out, no subpage to check: ${reason}`,
   pagesNote: n =>

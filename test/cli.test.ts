@@ -101,3 +101,42 @@ test('install-browser takes no address or option, and ends with 2 if the downloa
   const r = spawnSync(process.execPath, ['src/cli.ts', 'install-browser'], { encoding: 'utf8', env })
   expect(r).toMatchObject({ status: 2, stderr: expect.stringContaining('ließ sich nicht installieren') })
 }, 60_000)
+
+test('--gpc-diff goes neither with --gpc nor with --pages', () => {
+  for (const other of [['--gpc'], ['--pages', '3']]) expect(cli('shop.example', '--gpc-diff', ...other)).toMatchObject({ status: 2, stderr: expect.stringContaining('nicht zusammen mit --gpc oder --pages') })
+})
+
+test('--gpc-diff opens the page twice without and twice with the signal, and says what goes away', { timeout: 60_000 }, async () => {
+  const signals: unknown[] = []
+  let broken = false
+  const server = createServer((req, res) => {
+    if (req.url !== '/' || !req.headers['user-agent']?.includes('Mozilla')) return void res.writeHead(200).end()
+    const gpc = req.headers['sec-gpc'] === '1'
+    signals.push(gpc)
+    // a cookie only for visitors without the signal, one for all, and one with a new name each time
+    const cookies = [...(gpc ? [] : ['_fbp=1; Max-Age=9999']), '_ga=1; Max-Age=9999', `r${signals.length}=1; Max-Age=9999`]
+    res.writeHead(gpc && broken ? 500 : 200, { 'content-type': 'text/html', 'set-cookie': cookies }).end('<!doctype html><title>x</title>')
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+  const run = (...args: string[]) =>
+    new Promise<{ code: unknown; stdout: string; stderr: string }>(done =>
+      execFile(process.execPath, ['src/cli.ts', url, '--gpc-diff', ...args], { env: { ...process.env, SPURLOS_LANG: 'de', SPURLOS_AUTH: '' } }, (e, stdout, stderr) => done({ code: e?.code ?? 0, stdout, stderr })),
+    )
+  try {
+    const json = JSON.parse((await run('--json')).stdout)
+    expect(signals.toSorted()).toEqual([false, false, true, true])
+    expect(signals[0]).toBe(false)
+    expect(json.gpc.gone.map((f: { key: string }) => f.key)).toEqual([expect.stringContaining('cookie _fbp')])
+    expect(json.gpc.stays.map((f: { key: string }) => f.key)).toEqual([expect.stringContaining('cookie _ga')])
+    expect(json.gpc.new).toEqual([])
+    // an error page has no cookies either: that is no answer to the signal
+    broken = true
+    const failed = await run()
+    expect(failed).toMatchObject({ code: 2, stderr: expect.stringContaining('ließ sich nicht mit und ohne GPC vergleichen') })
+    expect(failed.stdout).toContain('Cookies und Speicher')
+    expect(failed.stdout).not.toContain('Mit Global Privacy Control:')
+  } finally {
+    server.close()
+  }
+})

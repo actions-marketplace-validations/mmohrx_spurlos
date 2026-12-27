@@ -32,14 +32,15 @@ The HTML report holds every finding, with the green checks folded, and at the en
 
 ## Global Privacy Control
 
-With `--gpc`, spurlos sends the header `Sec-GPC: 1` with every request of the site, and `navigator.globalPrivacyControl` is `true`, as in Firefox, Brave or DuckDuckGo with [Global Privacy Control](https://globalprivacycontrol.org) switched on. With it, the visitor says their data is not to be sold or shared. Whether a site honours it, a comparison of two runs shows:
+With `--gpc`, spurlos sends the header `Sec-GPC: 1` with every request of the site, and `navigator.globalPrivacyControl` is `true`, as in Firefox, Brave or DuckDuckGo with [Global Privacy Control](https://globalprivacycontrol.org) switched on. With it, the visitor says their data is not to be sold or shared. What a site changes for it, `--gpc-diff` shows:
 
 ```
-spurlos example.com --json -o without-gpc.json
-spurlos example.com --gpc --baseline without-gpc.json
+spurlos example.com --gpc-diff
 ```
 
-What goes away with GPC, the second report lists under “gone”. What servers otherwise make of the signal, spurlos does not check; the legal notice, the privacy policy and the request over http go without GPC.
+spurlos then opens the page four times: once for the report, then once more without and twice with GPC at the same time. The report is that of the first visit; at its top it says what goes away with GPC, how much stays, and what only comes with it. It compares the red and yellow findings of the checks “Third-party servers”, “Cookies and storage”, “Data passed on” and “Fingerprinting”. Ads and random names change from one visit to the next anyway, so a finding only counts as gone if both visits without GPC have it and neither with it, and as new the other way round. It can still be chance, and a site may honour GPC in ways that do not show here, such as on its own server. The lights and the exit code stay those of the first visit; if the comparison fails, the report comes without it and the exit code is `2`. In `--json` the findings are under `gpc` (`gone`, `stays`, `new`, each with `key` and `level`); `--sarif` leaves the comparison out.
+
+What servers otherwise make of the signal, spurlos does not check; the legal notice, the privacy policy and the request over http go without GPC.
 
 ## Checking subpages
 

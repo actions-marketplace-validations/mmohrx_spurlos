@@ -11,7 +11,7 @@ const de = {
   usage: (langs: string) => `spurlos <url> [<url> …] [--lang ${langs}] [--verbose] [--json | --html | --pdf | --sarif]
         [-o <datei> …] [--baseline <datei>] [--auth <benutzer:passwort>]
         [--user-agent <kennung>] [--own <host> …] [--mobile] [--gpc]
-        [--pages <n>]
+        [--gpc-diff] [--pages <n>]
 spurlos mcp [--lang ${langs}] [--user-agent <kennung>]
 spurlos install-browser
 
@@ -44,6 +44,8 @@ Mehrere Adressen prüft spurlos nacheinander, mit je einem Bericht.
                 Kennung von Chrome auf Android
   --gpc         mit Global Privacy Control aufrufen (Sec-GPC: 1), dem
                 Signal gegen Verkauf und Weitergabe der Daten
+  --gpc-diff    die Seite je zweimal ohne und mit Global Privacy Control
+                aufrufen und zeigen, was mit dem Signal wegfällt
   --pages       bis zu so viele Seiten prüfen, höchstens 10: die angegebene
                 und Unterseiten, auf die sie verlinkt, mit je einem Bericht
   --help        diese Hilfe
@@ -97,6 +99,15 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
       : reason.startsWith(`${REFUSED} `) ? `Die Seite hat den Aufruf mit Status ${reason.slice(REFUSED.length + 1)} abgewiesen, oft wegen eines Bot-Schutzes. Ihre Fehlerseite sagt nichts darüber, was Besucher bekommen. Ist es deine Seite, lass spurlos im Bot-Schutz zu.`
       : reason
     }`,
+  gpcDiffAlone: '--gpc-diff ruft die Seite selbst ohne und mit GPC auf und geht nicht zusammen mit --gpc oder --pages.',
+  gpcVisits: 'zum Vergleich ohne und mit GPC',
+  gpcFailed: (url: string, reason: string) => `${url} ließ sich nicht mit und ohne GPC vergleichen: ${reason}`,
+  gpcDiff: (gone: number, stays: number, fresh: number) =>
+    !gone && !stays && !fresh ? 'Mit Global Privacy Control: kein Unterschied, auch ohne das Signal gibt es keine Befunde zum Tracking.'
+    : !gone && !fresh ? `Mit Global Privacy Control: kein Unterschied, ${stays === 1 ? 'der eine Befund zum Tracking bleibt' : `alle ${stays} Befunde zum Tracking bleiben`}.`
+    : `Mit Global Privacy Control: ${plural(gone, 'Befund', 'Befunde')} zum Tracking weniger, ${stays} ${stays === 1 ? 'bleibt' : 'bleiben'}, ${fresh} neu.`,
+  gpcGone: 'fällt mit GPC weg',
+  gpcFresh: 'nur mit GPC',
   invalidPages: (value: string, max: number) => `--pages braucht eine Zahl von 1 bis ${max}, nicht ${value}.`,
   skipped: (url: string, reason: string) => `${url} ausgelassen, keine Unterseite zum Prüfen: ${reason}`,
   pagesNote: (n: PagesNote) =>

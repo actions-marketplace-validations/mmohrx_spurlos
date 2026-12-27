@@ -80,7 +80,8 @@ npx spurlos <url> --lang en
 | `--user-agent <string>` | your own user agent for every request |
 | `--own <host>` | servers that belong to the site though on another domain, such as its CDN: `--own cdn-company.net`, subdomains included; repeated or comma-separated. See [Own servers on other domains](docs/en/checks.md#own-servers-on-other-domains) |
 | `--mobile` | open the site as a phone: the screen of a Pixel 7, touch and the user agent of Chrome on Android. Some sites load other trackers and cookie banners there |
-| `--gpc` | open the site with [Global Privacy Control](https://globalprivacycontrol.org), the signal against selling and sharing the data (`Sec-GPC: 1`), as Firefox, Brave and DuckDuckGo send it. With `--baseline` against a run without it you see whether the site honours it, see [Global Privacy Control](docs/en/how-it-works.md#global-privacy-control) |
+| `--gpc` | open the site with [Global Privacy Control](https://globalprivacycontrol.org), the signal against selling and sharing the data (`Sec-GPC: 1`), as Firefox, Brave and DuckDuckGo send it. See [Global Privacy Control](docs/en/how-it-works.md#global-privacy-control) |
+| `--gpc-diff` | open the site twice without and twice with Global Privacy Control, and show at the top of the report which findings on tracking go away with the signal and how many stay. Not with `--gpc` or `--pages` |
 | `--pages <n>` | check up to that many pages, 10 at most: the one given and subpages it links to, with a report each that says what the subpage adds. See [Checking subpages](docs/en/how-it-works.md#checking-subpages) |
 | `--help`, `-h` | help |
 

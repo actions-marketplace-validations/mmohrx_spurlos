@@ -4,12 +4,13 @@ import { extname } from 'node:path'
 import { parseArgs, styleText } from 'node:util'
 import { installBrowser } from './browser.ts'
 import { compare, findings, runChecks, type Result } from './checks.ts'
+import { gpcDiff, type GpcDiff } from './gpc.ts'
 import { LANGS, MESSAGES, pickLang } from './lang/index.ts'
 import { serve } from './mcp.ts'
 import { MAX_PAGES, visitAll, type Turn } from './pages.ts'
 import { pdf } from './pdf.ts'
 import { banner, clean, htmlReports, jsonReports, sarifReports, text, type Report } from './report.ts'
-import { AUTH_REJECTED, AUTH_REQUIRED, firstLine, messageOf, ownHosts, REFUSED, scan, toUrl, warnsNoSandbox, type Step } from './scan.ts'
+import { AUTH_REJECTED, AUTH_REQUIRED, firstLine, messageOf, ownHosts, REFUSED, scan, toUrl, warnsNoSandbox, type Scan, type ScanOptions, type Step } from './scan.ts'
 
 // colors only in a terminal that wants them: tty.hasColors() honours NO_COLOR, FORCE_COLOR and TERM
 const color = process.stdout.isTTY && process.stdout.hasColors()
@@ -28,6 +29,7 @@ const OPTIONS = {
   own: { type: 'string', multiple: true },
   mobile: { type: 'boolean' },
   gpc: { type: 'boolean' },
+  'gpc-diff': { type: 'boolean' },
   pages: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } as const
@@ -66,7 +68,7 @@ else await check(positionals)
 
 async function mcp() {
   // the format is the client's to choose, per call
-  const ignored = (['json', 'html', 'pdf', 'sarif', 'output', 'baseline', 'auth', 'verbose', 'own', 'mobile', 'gpc', 'pages'] as const).filter(f => values[f]).map(f => `--${f}`)
+  const ignored = (['json', 'html', 'pdf', 'sarif', 'output', 'baseline', 'auth', 'verbose', 'own', 'mobile', 'gpc', 'gpc-diff', 'pages'] as const).filter(f => values[f]).map(f => `--${f}`)
   if (ignored.length) {
     console.error(`spurlos: ${say.mcpOnly(ignored.join(', '))}`)
     process.exit(2)
@@ -219,6 +221,11 @@ async function check(args: string[]) {
     process.exit(2)
   }
 
+  if (values['gpc-diff'] && (values.gpc || pages > 1)) {
+    console.error(`spurlos: ${say.gpcDiffAlone}`)
+    process.exit(2)
+  }
+
   const baselineFile = values.baseline
   const baseline = baselineFile ? await readBaseline(baselineFile) : undefined
 
@@ -227,18 +234,42 @@ async function check(args: string[]) {
   const screenshot = targets.some(t => t.format === 'html' || t.format === 'pdf')
   let failed = false
   let warned = false
+  /** three more visits, one without GPC and two with it, to tell what the signal changes; the report stands without them too */
+  const withGpc = async (url: string, label: string, options: ScanOptions, first: Scan, results: Result[]): Promise<GpcDiff | undefined> => {
+    const progress = spinner(`${label} – ${say.gpcVisits}`)
+    try {
+      const visits = await Promise.allSettled([scan(url, options), scan(url, { ...options, gpc: true }), scan(url, { ...options, gpc: true })])
+      const [again, gpc, gpcAgain] = visits.map(v => {
+        if (v.status === 'rejected') throw v.reason
+        // an error page has no trackers: nothing GPC did
+        if (v.value.status !== first.status) throw new Error(say.errorPage(v.value.status ?? first.status ?? 0))
+        return runChecks(v.value)
+      })
+      return gpcDiff([results, again!], [gpc!, gpcAgain!])
+    } catch (e) {
+      progress?.stop()
+      console.error(clean(`spurlos: ${say.gpcFailed(url, firstLine(e))}`))
+      failed = true
+      return undefined
+    } finally {
+      progress?.stop()
+    }
+  }
   // one after the other: each scan starts its own Chromium
   const visit = async (url: string, { n, total, picked }: Turn): Promise<Report | undefined> => {
     const { host, pathname } = new URL(url)
-    const progress = spinner(`${total > 1 ? `(${n}/${total}) ` : ''}${host}${pages > 1 && pathname !== '/' ? pathname : ''}`)
+    const label = `${total > 1 ? `(${n}/${total}) ` : ''}${host}${pages > 1 && pathname !== '/' ? pathname : ''}`
+    const progress = spinner(label)
+    const options = { ...(ua ? { userAgent: ua } : {}), ...(auth ? { auth } : {}), ...(own.length ? { own } : {}), ...(values.mobile ? { mobile: true } : {}) }
     try {
-      const s = await scan(url, { ...(ua ? { userAgent: ua } : {}), ...(auth ? { auth } : {}), ...(screenshot ? { screenshot } : {}), ...(own.length ? { own } : {}), ...(values.mobile ? { mobile: true } : {}), ...(values.gpc ? { gpc: true } : {}), ...(progress ? { onStep: progress.step } : {}) }).finally(() => progress?.stop())
+      const s = await scan(url, { ...options, ...(screenshot ? { screenshot } : {}), ...(values.gpc ? { gpc: true } : {}), ...(progress ? { onStep: progress.step } : {}) }).finally(() => progress?.stop())
       const results = runChecks(s)
       const before = baseline?.(s.url, s.finalUrl, urls.length === 1 && pages === 1)
       // on stderr, so it neither ends up in --json nor gets lost
       if (warnsNoSandbox(s) && !warned) console.error(`spurlos: ${say.noSandbox}`)
       warned = true
-      return { scan: s, results, ...(before && baselineFile ? { compare: { file: baselineFile, comparison: compare(results, before), before } } : {}) }
+      const gpc = values['gpc-diff'] ? await withGpc(url, label, options, s, results) : undefined
+      return { scan: s, results, ...(gpc ? { gpc } : {}), ...(before && baselineFile ? { compare: { file: baselineFile, comparison: compare(results, before), before } } : {}) }
     } catch (e) {
       const why = firstLine(e)
       // a link spurlos picked itself may lead to no page a visitor sees: said, but no failure of the addresses given
@@ -285,7 +316,7 @@ async function check(args: string[]) {
         format === 'json' ? jsonReports(reports, lang, pages > 1)
         : format === 'sarif' ? sarifReports(reports, lang)
         : format === 'html' ? htmlPage()
-        : reports.map(r => text(r.scan, r.results, lang, { color: color && !file, verbose: values.verbose ?? false, width, ...(r.compare ? { compare: r.compare } : {}), ...(r.subpage ? { subpage: r.subpage } : {}) })).join('\n\n\n')
+        : reports.map(r => text(r.scan, r.results, lang, { color: color && !file, verbose: values.verbose ?? false, width, ...(r.compare ? { compare: r.compare } : {}), ...(r.subpage ? { subpage: r.subpage } : {}), ...(r.gpc ? { gpc: r.gpc } : {}) })).join('\n\n\n')
     if (file) {
       try {
         await writeFile(file, typeof report === 'string' ? report + '\n' : report)

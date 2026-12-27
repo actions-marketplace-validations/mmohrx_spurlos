@@ -32,14 +32,15 @@ Der HTML-Bericht enthält alle Befunde, die grünen Prüfungen zugeklappt, und a
 
 ## Global Privacy Control
 
-Mit `--gpc` sendet spurlos bei jeder Anfrage der Seite den Header `Sec-GPC: 1`, und `navigator.globalPrivacyControl` ist `true`, wie bei Firefox, Brave oder DuckDuckGo mit eingeschalteter [Global Privacy Control](https://globalprivacycontrol.org). Damit sagt der Besucher, dass seine Daten nicht verkauft oder weitergegeben werden sollen. Ob eine Seite das beachtet, zeigt der Vergleich zweier Läufe:
+Mit `--gpc` sendet spurlos bei jeder Anfrage der Seite den Header `Sec-GPC: 1`, und `navigator.globalPrivacyControl` ist `true`, wie bei Firefox, Brave oder DuckDuckGo mit eingeschalteter [Global Privacy Control](https://globalprivacycontrol.org). Damit sagt der Besucher, dass seine Daten nicht verkauft oder weitergegeben werden sollen. Was eine Seite daraufhin ändert, zeigt `--gpc-diff`:
 
 ```
-spurlos firma.de --json -o ohne-gpc.json
-spurlos firma.de --gpc --baseline ohne-gpc.json
+spurlos firma.de --gpc-diff
 ```
 
-Was mit GPC wegfällt, listet der zweite Bericht unter „weg“. Was sich Server sonst in dem Signal lesen, prüft spurlos nicht; Impressum, Datenschutzerklärung und die Anfrage über http gehen ohne GPC.
+spurlos ruft die Seite dann viermal auf: einmal für den Bericht, danach gleichzeitig noch einmal ohne und zweimal mit GPC. Der Bericht ist der des ersten Aufrufs; oben steht, was mit GPC wegfällt, wie viel bleibt und was nur damit kommt. Verglichen werden die roten und gelben Befunde der Prüfungen „Fremde Server“, „Cookies und Speicher“, „Weitergegebene Daten“ und „Fingerprinting“. Werbung und zufällige Namen wechseln ohnehin von Aufruf zu Aufruf, deshalb gilt ein Befund nur dann als weggefallen, wenn ihn beide Aufrufe ohne GPC haben und keiner mit, und als neu im umgekehrten Fall. Zufall ist trotzdem möglich, und eine Seite kann GPC auch so beachten, dass es hier nicht zu sehen ist, etwa auf ihrem eigenen Server. Ampeln und Exit-Code bleiben die des ersten Aufrufs; scheitert der Vergleich, kommt der Bericht ohne ihn, mit Exit-Code `2`. In `--json` stehen die Befunde unter `gpc` (`gone`, `stays`, `new`, je Befund `key` und `level`); `--sarif` lässt den Vergleich weg.
+
+Was sich Server sonst in dem Signal lesen, prüft spurlos nicht; Impressum, Datenschutzerklärung und die Anfrage über http gehen ohne GPC.
 
 ## Unterseiten prüfen
 

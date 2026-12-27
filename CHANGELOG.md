@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `--gpc-diff` opens the site twice without and twice with Global Privacy Control, and says at the top of the report which findings on tracking go away with the signal, how many stay and what is new. In `--json` they are under `gpc`.
 - A subdomain on the CDN bunny.net no longer gives the yellow finding that its CNAME could not be told. Its DNS often answers that question with an error, although the chain already shows whose server it is.
 - New known services: Piano (Tinypass, Cxense), Attentive, Exactag, Integral Ad Science and contentpass, and more servers for Google Ads (`googletagservices.com`) and Tealium iQ. Exactag, Attentive, Piano and Tealium are now also found when cloaked by CNAME.
 - If a server breaks off the encrypted connection, spurlos now says so in words instead of the browser's bare error.

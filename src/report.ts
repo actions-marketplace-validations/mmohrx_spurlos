@@ -1,7 +1,9 @@
 import {
   abroad, bannerLevel, EMBEDDED, isTracker, certLevel, consentModeGranted, tcfGranted, tcfOpen, load, cookieLevel, leakLevel, accessLevel, fingerprintLevel, legalBlocked, SEVERITY, disclosureLevel, formLevel, httpLevel, hostLevel, key, legalLevel, numbered, resourceLevel, storageLevel, withoutQuery,
   type Comparison, type Level, type OwnReason, type Result, type ThirdParty,
+  type Finding,
 } from './checks.ts'
+import type { GpcDiff } from './gpc.ts'
 import type { Subpage } from './pages.ts'
 import { readFileSync } from 'node:fs'
 import { styleText } from 'node:util'
@@ -29,9 +31,9 @@ const item = (key: string, level: Level, label: string, detail?: string): Item =
 
 /**
  * one page's report; compare: how it differs from the same page in the baseline file, whose results are before ·
- * subpage: found by --pages on another page, and what it has beyond that one
+ * subpage: found by --pages on another page, and what it has beyond that one · gpc: what changes with GPC (--gpc-diff)
  */
-export type Report = { scan: Scan; results: Result[]; compare?: { file: string; comparison: Comparison; before: Result[] }; subpage?: Subpage }
+export type Report = { scan: Scan; results: Result[]; compare?: { file: string; comparison: Comparison; before: Result[] }; subpage?: Subpage; gpc?: GpcDiff }
 
 /** the categories of services.json whose embeds can wait for a click: a frame's, and a chat's widget */
 const EMBEDS = [...EMBEDDED, 'chat']
@@ -67,6 +69,17 @@ function goneLabels(t: Messages, compare: NonNullable<Report['compare']>, now: n
     }
   }
   return compare.comparison.gone.map(f => labels.get(f.key) ?? f.key)
+}
+
+/** what Global Privacy Control changes: how much, then what goes away and what is new, as the reports name it */
+function gpcLines(t: Messages, gpc: GpcDiff | undefined, results: Result[], now: number): string[] {
+  if (!gpc) return []
+  const named = (list: Finding[], from: Result[]) => {
+    const labels = new Map(from.flatMap(r => section(t, r, now).items.map(i => [i.key, i.label] as const)))
+    return [...new Set(list.map(f => labels.get(f.key) ?? f.key))]
+  }
+  const [gone, stays, fresh] = [named(gpc.gone, results), named(gpc.stays, results), named(gpc.fresh, gpc.results)]
+  return [t.gpcDiff(gone.length, stays.length, fresh.length), ...gone.map(l => `${t.gpcGone}: ${l}`), ...fresh.map(l => `${t.gpcFresh}: ${l}`)]
 }
 
 /** what a subpage has beyond the page it was found on: how much, then each finding as the report names it */
@@ -376,7 +389,7 @@ const MARK: Record<Level, string> = { red: '✖', yellow: '▲', green: '✔' }
 const BADGE = { red: ['bgRed', 'white', 'bold'], yellow: ['bgYellow', 'black', 'bold'], green: ['bgGreen', 'black', 'bold'] } as const
 
 /** compare: how the page differs from the baseline, to mark new findings */
-export type TextOptions = { now?: number; color?: boolean; verbose?: boolean; width?: number; compare?: Report['compare']; subpage?: Report['subpage'] }
+export type TextOptions = { now?: number; color?: boolean; verbose?: boolean; width?: number; compare?: Report['compare']; subpage?: Report['subpage']; gpc?: Report['gpc'] }
 
 /**
  * Link texts, header values, cookie names and addresses come from the page. Control characters in them could
@@ -389,10 +402,10 @@ const UNSAFE_IN_JSON = /[\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202
 const safeJson = (value: unknown) => JSON.stringify(value, null, 2).replace(UNSAFE_IN_JSON, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
 /** what --json holds for one page: the screenshot stays out, it is only for the eye */
-function data({ scan, results, compare, subpage }: Report, lang: Lang) {
+function data({ scan, results, compare, subpage, gpc }: Report, lang: Lang) {
   const { screenshot: _, ...raw } = scan
   const diff = compare ? { compare: { baseline: compare.file, new: compare.comparison.fresh, gone: compare.comparison.gone } } : {}
-  return { scan: raw, results, ...diff, ...(subpage ? { subpage } : {}), note: MESSAGES[lang].disclaimer }
+  return { scan: raw, results, ...diff, ...(subpage ? { subpage } : {}), ...(gpc ? { gpc: { gone: gpc.gone, stays: gpc.stays, new: gpc.fresh } } : {}), note: MESSAGES[lang].disclaimer }
 }
 
 /**
@@ -482,7 +495,7 @@ function wrap(s: string, max: number): string[] {
  * With color, for a terminal: colored marks and badges; without, the same layout with emoji lights.
  */
 export function text(scan: Scan, results: Result[], lang: Lang, options: TextOptions = {}): string {
-  const { now = Date.now(), color = false, verbose = false, width = 80, compare, subpage } = options
+  const { now = Date.now(), color = false, verbose = false, width = 80, compare, subpage, gpc } = options
   const t = MESSAGES[lang]
   type Format = Parameters<typeof styleText>[0]
   const style = (format: Format, s: string) => (color ? styleText(format, s, { validateStream: false }) : s)
@@ -532,6 +545,7 @@ export function text(scan: Scan, results: Result[], lang: Lang, options: TextOpt
     summary,
     '',
     ...(subpage ? [...subpageLines(t, subpage, results, now).map(l => clean(l)), ''] : []),
+    ...(gpc ? [...gpcLines(t, gpc, results, now).flatMap(l => wrap(clean(l), width)), ''] : []),
     ...body,
     ...(compare?.comparison.gone.length ? [...goneLabels(t, compare, now).map(l => style('dim', `${t.gone}: ${clean(l)}`)), ''] : []),
     ...(scan.settled ? [] : [...wrap(t.unsettled, width).map(l => style('yellow', l)), '']),
@@ -613,7 +627,7 @@ export function htmlReports(reports: Report[], lang: Lang, options: Omit<HtmlOpt
     day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', ...(timeZone ? { timeZone } : {}),
   }).format(now)
 
-  const report = ({ scan, results, compare, subpage }: Report, first: boolean): string => {
+  const report = ({ scan, results, compare, subpage, gpc }: Report, first: boolean): string => {
     const counts = tally(results)
     const fresh = new Set(compare?.comparison.fresh.map(f => f.key))
     const block = (r: Result, s: Section): string => {
@@ -639,6 +653,7 @@ export function htmlReports(reports: Report[], lang: Lang, options: Omit<HtmlOpt
       ...(compare ? [t.compared(compare.file, compare.comparison.fresh.length, compare.comparison.gone.length)] : []),
       ...(compare ? goneLabels(t, compare, now).map(l => `${t.gone}: ${l}`) : []),
       ...subpageLines(t, subpage, results, now),
+      ...gpcLines(t, gpc, results, now),
     ]
     const shot = scan.screenshot && BASE64.test(scan.screenshot)
       ? `<figure class="shot"><img src="data:image/jpeg;base64,${scan.screenshot}" alt="${escape(t.shotAlt)}"><figcaption>${escape(t.shotCaption)}</figcaption></figure>\n`

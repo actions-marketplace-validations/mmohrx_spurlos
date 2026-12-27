@@ -82,7 +82,8 @@ npx spurlos <url>
 | `--user-agent <kennung>` | eigene Browserkennung für alle Aufrufe |
 | `--own <host>` | Server, die zur Seite gehören, obwohl sie auf einer anderen Domain liegen, etwa ihr CDN: `--own cdn-firma.net`, samt Subdomains; mehrmals oder mit Komma. Siehe [Eigene Server auf anderen Domains](docs/de/checks.md#eigene-server-auf-anderen-domains) |
 | `--mobile` | die Seite als Smartphone aufrufen: Bildschirm eines Pixel 7, Touch und Kennung von Chrome auf Android. Manche Seiten laden dort andere Tracker und Cookie-Banner |
-| `--gpc` | mit [Global Privacy Control](https://globalprivacycontrol.org) aufrufen, dem Signal gegen Verkauf und Weitergabe der Daten (`Sec-GPC: 1`), wie Firefox, Brave und DuckDuckGo es senden. Mit `--baseline` gegen einen Lauf ohne siehst du, ob die Seite es beachtet, siehe [Global Privacy Control](docs/de/how-it-works.md#global-privacy-control) |
+| `--gpc` | mit [Global Privacy Control](https://globalprivacycontrol.org) aufrufen, dem Signal gegen Verkauf und Weitergabe der Daten (`Sec-GPC: 1`), wie Firefox, Brave und DuckDuckGo es senden. Siehe [Global Privacy Control](docs/de/how-it-works.md#global-privacy-control) |
+| `--gpc-diff` | die Seite je zweimal ohne und mit Global Privacy Control aufrufen und oben im Bericht zeigen, welche Befunde zum Tracking mit dem Signal wegfallen und wie viele bleiben. Nicht zusammen mit `--gpc` oder `--pages` |
 | `--pages <n>` | bis zu so viele Seiten prüfen, höchstens 10: die angegebene und Unterseiten, auf die sie verlinkt, mit je einem Bericht, der sagt, was auf der Unterseite dazukommt. Siehe [Unterseiten prüfen](docs/de/how-it-works.md#unterseiten-prüfen) |
 | `--help`, `-h` | Hilfe |
 
