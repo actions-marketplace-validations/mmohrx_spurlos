@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- spurlos can now be installed with Homebrew: `brew install mmohrx/tap/spurlos`.
+- `spurlos install-browser` downloads the browser spurlos needs, in the version that fits. If the browser is missing, spurlos now names this command instead of a path that does not exist.
+
 ## 0.7.0 – 2026-12-27
 
 - spurlos now finds trackers cloaked by CNAME: a subdomain of the site, such as `metrics.company.com`, that DNS leads to the server of a known tracker, statistics service or tag manager. Before, it counted as the site's own; now it is a red third-party server, and the other checks (data passed on, fingerprinting, privacy policy, cookies, forms, embedded files) take it for the tracker's too. For that, spurlos asks DNS about the subdomains the page itself uses. In `--json`, the chains are under `scan.cnames`, the target under `cname` of the server. If DNS gives no answer for a subdomain, the check is yellow and names it. With `--baseline`, such a server shows as new.

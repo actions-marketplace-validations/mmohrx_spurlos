@@ -1,4 +1,4 @@
-import { AUTH_REJECTED, AUTH_REQUIRED, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
+import { AUTH_REJECTED, AUTH_REQUIRED, browserMissing, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
 import type { Messages } from './de.ts'
 import { plural } from './plural.ts'
 
@@ -9,6 +9,7 @@ const en: Messages = {
         [--user-agent <string>] [--own <host> …] [--mobile] [--gpc]
         [--pages <n>]
 spurlos mcp [--lang ${langs}] [--user-agent <string>]
+spurlos install-browser
 
 Opens the site like a new visitor who clicks nothing, and shows which
 third-party servers it contacts and which cookies it sets.
@@ -46,6 +47,9 @@ Several addresses are checked one after the other, with a report each.
 spurlos mcp starts an MCP server over stdio: it lets an AI assistant
 check sites itself, setup in the README.
 
+spurlos install-browser downloads the browser spurlos opens pages with:
+once before the first check, and again if an update asks for it.
+
 Exit code: 0 without a red finding, 1 with a red finding, 2 on an error.
 With --baseline only new red findings count.
 
@@ -65,6 +69,9 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
   cannotWrite: (file, reason) => `${file} could not be written: ${reason}`,
   pdfFailed: reason => `The PDF could not be made: ${reason}`,
   mcpOnly: flags => `spurlos mcp only takes --lang and --user-agent, not ${flags}.`,
+  installOnly: 'spurlos install-browser takes nothing but --lang.',
+  browserReady: 'The browser is ready. Now: spurlos <url>',
+  browserFailed: 'The browser could not be installed. What went wrong is above.',
   notBoolean: name => `${name} is true or false.`,
   urlMissing: 'url is missing: the address of the site as a string, e.g. example.com.',
   unknownFormat: value => `format only knows text and json, not ${value}.`,
@@ -75,6 +82,7 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
   failed: (url, reason) =>
     `${url} could not be checked: ${
       reason === NO_RESPONSE ? 'no response'
+      : browserMissing(reason) ? 'The browser is missing, or an update of spurlos needs a newer one. To download it: spurlos install-browser (with npx: npx spurlos install-browser)'
       : reason === AUTH_REQUIRED ? 'The page asks for a login. --auth or SPURLOS_AUTH only applies to exactly the address given (scheme, host, port).'
       : reason === AUTH_REJECTED ? 'The login was rejected.'
       : reason === TIMED_OUT ? `The check took longer than ${SCAN_TIMEOUT_MS / 60_000} minutes and was stopped. Usually the page then blocks its own rendering, for example with a script that never ends.`

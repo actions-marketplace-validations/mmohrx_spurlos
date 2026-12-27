@@ -241,6 +241,9 @@ export const AUTH_REQUIRED = 'login required'
 export const AUTH_REJECTED = 'login rejected'
 /** why a scan stops at a 403 or 429, as `refused 403`: the page turned spurlos away, often a bot check; the report translates it */
 export const REFUSED = 'refused'
+
+/** whether a scan failed as the browser of this Playwright version is not installed */
+export const browserMissing = (reason: string) => /Executable doesn't exist at/.test(reason)
 /** why a scan stops after SCAN_TIMEOUT_MS: the page held it, as one that blocks its own renderer does; the report translates it */
 export const TIMED_OUT = 'scan timed out'
 /** the most a scan may take, the legal pages included; one that loads normally ends long before */

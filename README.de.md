@@ -50,12 +50,22 @@ docker run --rm ghcr.io/mmohrx/spurlos beispiel-firma.de --lang de
 
 Im Container ist keine Sprache eingestellt, ohne `--lang de` kommt der Bericht deshalb auf Englisch. Dasselbe gilt in CI und oft beim MCP-Server; dort hilft `SPURLOS_LANG=de`.
 
-Oder mit Node.js 22 oder neuer. Beim ersten Mal braucht Playwright seinen Browser:
+Mit [Homebrew](https://brew.sh), unter macOS oder Linux:
 
 ```
-npx playwright install chromium-headless-shell
+brew install mmohrx/tap/spurlos
+spurlos install-browser
+spurlos <url>
+```
+
+Oder mit Node.js 22 oder neuer:
+
+```
+npx spurlos install-browser
 npx spurlos <url>
 ```
+
+`install-browser` lädt das Chromium, das zu dieser Version von spurlos passt, rund 100 MB. Das ist einmal nötig und noch einmal, wenn ein Update einen neueren Browser mitbringt; spurlos sagt das dann.
 
 | Option | |
 |---|---|

@@ -1,7 +1,7 @@
 import type { PagesNote } from '../pages.ts'
 import type { AccessApi, FingerprintApi, Step } from '../scan.ts'
 import type { AccessibilityProblem, FormFinding, Leak, MobileProblem, HttpRedirect, LegalKind, Level, OwnReason, ResourceFinding, Result } from '../checks.ts'
-import { AUTH_REJECTED, AUTH_REQUIRED, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
+import { AUTH_REJECTED, AUTH_REQUIRED, browserMissing, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
 import { plural } from './plural.ts'
 
 // The reference language: its shape is the type every other language has to fill (Messages below).
@@ -13,6 +13,7 @@ const de = {
         [--user-agent <kennung>] [--own <host> …] [--mobile] [--gpc]
         [--pages <n>]
 spurlos mcp [--lang ${langs}] [--user-agent <kennung>]
+spurlos install-browser
 
 Ruft die Seite wie ein neuer Besucher auf, der nichts anklickt, und zeigt,
 welche fremden Server dabei angefragt und welche Cookies gesetzt werden.
@@ -50,6 +51,9 @@ Mehrere Adressen prüft spurlos nacheinander, mit je einem Bericht.
 spurlos mcp startet einen MCP-Server über stdio: Ein KI-Assistent kann
 damit selbst Seiten prüfen lassen, Einrichtung im README.
 
+spurlos install-browser lädt den Browser, mit dem spurlos Seiten öffnet:
+einmal vor der ersten Prüfung und wieder, wenn ein Update danach fragt.
+
 Exit-Code: 0 ohne roten Befund, 1 mit rotem Befund, 2 bei einem Fehler.
 Mit --baseline zählen nur neue rote Befunde.
 
@@ -69,6 +73,9 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
   cannotWrite: (file: string, reason: string) => `${file} ließ sich nicht schreiben: ${reason}`,
   pdfFailed: (reason: string) => `Das PDF ließ sich nicht erstellen: ${reason}`,
   mcpOnly: (flags: string) => `spurlos mcp nimmt nur --lang und --user-agent, nicht ${flags}.`,
+  installOnly: 'spurlos install-browser nimmt nichts außer --lang.',
+  browserReady: 'Der Browser ist bereit. Jetzt: spurlos <url>',
+  browserFailed: 'Der Browser ließ sich nicht installieren. Was schiefging, steht darüber.',
   notBoolean: (name: string) => `${name} ist true oder false.`,
   urlMissing: 'url fehlt: die Adresse der Seite als Text, etwa firma.de.',
   unknownFormat: (value: string) => `format kennt nur text und json, nicht ${value}.`,
@@ -79,6 +86,7 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
   failed: (url: string, reason: string) =>
     `${url} ließ sich nicht prüfen: ${
       reason === NO_RESPONSE ? 'keine Antwort'
+      : browserMissing(reason) ? 'Der Browser fehlt, oder ein Update von spurlos braucht einen neueren. So lädst du ihn: spurlos install-browser (mit npx: npx spurlos install-browser)'
       : reason === AUTH_REQUIRED ? 'Die Seite verlangt eine Anmeldung. --auth oder SPURLOS_AUTH gilt nur für genau die angegebene Adresse (Schema, Host, Port).'
       : reason === AUTH_REJECTED ? 'Die Anmeldung wurde abgelehnt.'
       : reason === TIMED_OUT ? `Die Prüfung dauerte länger als ${SCAN_TIMEOUT_MS / 60_000} Minuten und wurde abgebrochen. Oft blockiert die Seite dann ihre eigene Darstellung, etwa mit einem Skript, das nicht endet.`

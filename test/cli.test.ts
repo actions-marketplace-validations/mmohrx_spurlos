@@ -86,3 +86,18 @@ test('a download, a login or an error page among the links is said and left out,
     server.close()
   }
 })
+
+test('a missing browser is said with the command that downloads it', () => {
+  const r = spawnSync(process.execPath, ['src/cli.ts', 'shop.example'], { encoding: 'utf8', env: { ...process.env, SPURLOS_LANG: 'de', PLAYWRIGHT_BROWSERS_PATH: join(dir, 'leer') } })
+  expect(r).toMatchObject({ status: 2, stderr: expect.stringContaining('spurlos install-browser') })
+  expect(r.stderr).not.toContain('Executable')
+})
+
+test('install-browser takes no address or option, and ends with 2 if the download fails', () => {
+  expect(cli('install-browser', 'shop.example')).toMatchObject({ status: 2, stderr: expect.stringContaining('nimmt nichts außer --lang') })
+  expect(cli('install-browser', '--json')).toMatchObject({ status: 2, stderr: expect.stringContaining('nimmt nichts außer --lang') })
+  // into a folder of its own, from a port nothing listens on: no network, and the browsers installed stay as they are
+  const env = { ...process.env, SPURLOS_LANG: 'de', PLAYWRIGHT_BROWSERS_PATH: join(dir, 'browser'), PLAYWRIGHT_DOWNLOAD_HOST: 'http://127.0.0.1:9' }
+  const r = spawnSync(process.execPath, ['src/cli.ts', 'install-browser'], { encoding: 'utf8', env })
+  expect(r).toMatchObject({ status: 2, stderr: expect.stringContaining('ließ sich nicht installieren') })
+}, 60_000)

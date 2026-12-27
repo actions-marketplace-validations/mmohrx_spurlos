@@ -48,12 +48,22 @@ With Docker, no Node needed:
 docker run --rm ghcr.io/mmohrx/spurlos example-company.com --lang en
 ```
 
-Or with Node.js 22 or later. The first time, Playwright needs its browser:
+With [Homebrew](https://brew.sh), on macOS or Linux:
 
 ```
-npx playwright install chromium-headless-shell
+brew install mmohrx/tap/spurlos
+spurlos install-browser
+spurlos <url> --lang en
+```
+
+Or with Node.js 22 or later:
+
+```
+npx spurlos install-browser
 npx spurlos <url> --lang en
 ```
+
+`install-browser` downloads the Chromium build that fits this version of spurlos, about 100 MB. It is needed once, and again if an update brings a newer browser; spurlos then says so.
 
 | Option | |
 |---|---|

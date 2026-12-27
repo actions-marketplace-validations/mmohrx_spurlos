@@ -2,6 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { parseArgs, styleText } from 'node:util'
+import { installBrowser } from './browser.ts'
 import { compare, findings, runChecks, type Result } from './checks.ts'
 import { LANGS, MESSAGES, pickLang } from './lang/index.ts'
 import { serve } from './mcp.ts'
@@ -60,6 +61,7 @@ if (unknown) {
 
 // spurlos mcp: a server for AI assistants on stdin and stdout; it ends when stdin closes
 if (arg === 'mcp') await mcp()
+else if (arg === 'install-browser') await install()
 else await check(positionals)
 
 async function mcp() {
@@ -71,6 +73,17 @@ async function mcp() {
   }
   const ua = values['user-agent']
   await serve(ua ? { lang, userAgent: ua } : { lang })
+}
+
+/** spurlos install-browser: once before the first check, and again when an update of spurlos needs a newer browser */
+async function install() {
+  if (positionals.length > 1 || Object.keys(values).some(k => k !== 'lang')) {
+    console.error(`spurlos: ${say.installOnly}`)
+    process.exit(2)
+  }
+  if (await installBrowser()) return console.log(say.browserReady)
+  console.error(`spurlos: ${say.browserFailed}`)
+  process.exitCode = 2
 }
 
 type Format = 'text' | 'json' | 'html' | 'pdf' | 'sarif'
