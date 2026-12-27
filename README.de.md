@@ -30,6 +30,8 @@ Ruft eine Website so auf wie ein neuer Besucher, der noch nichts angeklickt hat,
 npx spurlos beispiel-firma.de
 ```
 
+Ich habe damit 1000 deutsche Websites geprüft, von Online-Shops bis zu Arztpraxen. Bei drei von zehn großen Shops liefen Tracker, obwohl der Cookie-Banner noch auf eine Antwort wartete: [Was passiert vor dem ersten Klick?](https://mohrwurm.de/artikel/was-passiert-vor-dem-ersten-klick/)
+
 Links eine Seite mit Mängeln, rechts eine saubere:
 
 ![Farbige Ausgabe von spurlos für eine Seite mit Mängeln und eine saubere Seite](examples/vorschau.de.png)

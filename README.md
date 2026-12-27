@@ -30,6 +30,8 @@
 npx spurlos example-company.com --lang en
 ```
 
+I checked 1000 German websites with it, from online shops to doctors' practices. On three in ten large shops, trackers were running while the cookie banner was still waiting for an answer: [What happens before the first click?](https://mohrwurm.de/en/articles/what-happens-before-the-first-click/)
+
 On the left a page with problems, on the right a clean one:
 
 ![Colored output of spurlos for a page with problems and a clean page](examples/vorschau.png)
