@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 – 2026-12-27
 
 - `--gpc-diff` opens the site twice without and twice with Global Privacy Control, and says at the top of the report which findings on tracking go away with the signal, how many stay and what is new. In `--json` they are under `gpc`.
 - A subdomain on the CDN bunny.net no longer gives the yellow finding that its CNAME could not be told. Its DNS often answers that question with an error, although the chain already shows whose server it is.
