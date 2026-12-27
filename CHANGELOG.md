@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With `--pages`, an overview now comes before the reports, as text, HTML and PDF: each page with its worst light, and what each subpage adds. In HTML, it links to the reports.
 - A page that answers but does not finish loading within 30 seconds, as on a server that throttles, now gets a report of what came until then. The report says at the top that it is incomplete, `--json` has `scan.incomplete`, and the exit code stays `2`. Before, there was no report at all.
 
 ## 0.8.0 – 2026-12-27

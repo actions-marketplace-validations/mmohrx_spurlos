@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { runChecks } from '../src/checks.ts'
 import { subpages, visitAll, type PagesNote, type Turn } from '../src/pages.ts'
-import { htmlReports, jsonReports, text, type Report } from '../src/report.ts'
+import { htmlReports, jsonReports, overview, text, type Report } from '../src/report.ts'
 import { scan, type Scan } from '../src/scan.ts'
 import { offline, redirects, SITE } from './site.ts'
 
@@ -125,6 +125,36 @@ test('a map only the contact page embeds is named there as additional, in every 
   expect(de).toMatch(/^zusätzlich: www\.google\.com$/m)
   expect(htmlReports(reports, 'en')).toContain('<p class="meta">additional: www.google.com</p>')
   expect(JSON.parse(jsonReports(reports, 'en'))[1].subpage.of).toBe(`${SITE}/start.html`)
+
+  // before the reports, what each page is about
+  const over = overview(reports, 'de')!
+  expect(over).toMatch(/^Übersicht: https:\/\/shop\.example\/start\.html und 1 Unterseite\n {2}\S+ \/start\.html {2}.*in Ordnung\n {2}🔴 \/anfahrt {5}zusätzlich www\.google\.com/)
+  expect(overview(reports.slice(0, 1), 'de')).toBeUndefined()
+  const page = htmlReports(reports, 'en')
+  expect(page).toContain('<a href="#page-2">/anfahrt</a><span class="detail"> – adds www.google.com')
+  expect(page).toContain('<section class="report" id="page-2">')
+  expect(htmlReports(reports.slice(0, 1), 'en')).not.toContain('class="overview"')
+
   const same = text(sub.scan, sub.results, 'en', { subpage: { of: SITE, additional: [] } })
   expect(same).toContain(`Subpage of ${SITE}: no findings beyond those there`)
+})
+
+test('the overview names the worst first, cuts a long list, keeps to the width, and groups by address', () => {
+  const report = (url: string, additional?: string[], extra: Partial<Scan> = {}): Report => ({
+    scan: { url, finalUrl: url, ...extra } as Scan,
+    results: [{ check: 'headers', level: 'yellow', missing: ['x'], checked: 1, weak: [] }],
+    ...(additional ? { subpage: { of: at, additional: additional.map(key => ({ key, level: key.startsWith('rot') ? 'red' as const : 'yellow' as const })) } } : {}),
+  })
+  const other = 'https://andere.de/'
+  const long = `${at}${'sehr-langer-pfad-'.repeat(4)}`
+  const reports = [report(at), report(`${at}a`, ['gelb1', 'gelb2', 'rot1', 'gelb3', 'rot2']), report(long, []), report(other), report('https://dritte.de/'), report('https://dritte.de/x', [], { incomplete: true }), report('https://dritte.de/y', ['rot\x1b[31m<b>'])]
+  const out = overview(reports, 'de', { width: 60 })!
+  expect(out.replace(/\s+/g, ' ')).toContain('/a zusätzlich rot1, rot2, gelb1 und 2 weitere')
+  expect(out).toContain('nichts zusätzlich (nicht fertig geladen)')
+  expect(out.split('\n').filter(l => l.length > 60).map(l => l.trim().slice(3, 20))).toEqual([new URL(long).pathname.slice(0, 17)])
+  // an address without subpages has its report, and needs no overview
+  expect(out.match(/Übersicht: \S+/g)).toEqual([`Übersicht: ${at}`, 'Übersicht: https://dritte.de/'])
+  // names come from the page: nothing in them reaches the terminal or the HTML as code
+  expect(out).toContain('zusätzlich rot\ufffd[31m<b>')
+  expect(htmlReports(reports, 'de')).toContain('zusätzlich rot\ufffd[31m&lt;b&gt;')
 })

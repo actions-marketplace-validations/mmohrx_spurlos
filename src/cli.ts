@@ -9,7 +9,7 @@ import { LANGS, MESSAGES, pickLang } from './lang/index.ts'
 import { serve } from './mcp.ts'
 import { MAX_PAGES, visitAll, type Turn } from './pages.ts'
 import { pdf } from './pdf.ts'
-import { banner, clean, htmlReports, jsonReports, sarifReports, text, type Report } from './report.ts'
+import { banner, clean, htmlReports, jsonReports, overview, sarifReports, text, type Report } from './report.ts'
 import { AUTH_REJECTED, AUTH_REQUIRED, firstLine, messageOf, ownHosts, REFUSED, scan, toUrl, warnsNoSandbox, type Scan, type ScanOptions, type Step } from './scan.ts'
 
 // colors only in a terminal that wants them: tty.hasColors() honours NO_COLOR, FORCE_COLOR and TERM
@@ -322,7 +322,7 @@ async function check(args: string[]) {
         format === 'json' ? jsonReports(reports, lang, pages > 1)
         : format === 'sarif' ? sarifReports(reports, lang)
         : format === 'html' ? htmlPage()
-        : reports.map(r => text(r.scan, r.results, lang, { color: color && !file, verbose: values.verbose ?? false, width, ...(r.compare ? { compare: r.compare } : {}), ...(r.subpage ? { subpage: r.subpage } : {}), ...(r.gpc ? { gpc: r.gpc } : {}) })).join('\n\n\n')
+        : [overview(reports, lang, { color: color && !file, width }), ...reports.map(r => text(r.scan, r.results, lang, { color: color && !file, verbose: values.verbose ?? false, width, ...(r.compare ? { compare: r.compare } : {}), ...(r.subpage ? { subpage: r.subpage } : {}), ...(r.gpc ? { gpc: r.gpc } : {}) }))].filter(s => s !== undefined).join('\n\n\n')
     if (file) {
       try {
         await writeFile(file, typeof report === 'string' ? report + '\n' : report)

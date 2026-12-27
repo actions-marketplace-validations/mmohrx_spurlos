@@ -82,12 +82,18 @@ function gpcLines(t: Messages, gpc: GpcDiff | undefined, results: Result[], now:
   return [t.gpcDiff(gone.length, stays.length, fresh.length), ...gone.map(l => `${t.gpcGone}: ${l}`), ...fresh.map(l => `${t.gpcFresh}: ${l}`)]
 }
 
-/** what a subpage has beyond the page it was found on: how much, then each finding as the report names it */
+/** what a subpage has beyond the page it was found on, as the report names it, red before yellow */
+function additionalNames(t: Messages, subpage: Subpage, results: Result[], now: number): string[] {
+  const labels = new Map(results.flatMap(r => section(t, r, now).items.map(i => [i.key, i.label] as const)))
+  const sorted = SEVERITY.flatMap(level => subpage.additional.filter(f => f.level === level))
+  // two findings may go by one label: a file embedded twice, say
+  return [...new Set(sorted.map(f => labels.get(f.key) ?? f.key))]
+}
+
+/** the same at the top of its report: how much, then each finding */
 function subpageLines(t: Messages, subpage: Subpage | undefined, results: Result[], now: number): string[] {
   if (!subpage) return []
-  const labels = new Map(results.flatMap(r => section(t, r, now).items.map(i => [i.key, i.label] as const)))
-  // two findings may go by one label: a file embedded twice, say
-  const names = [...new Set(subpage.additional.map(f => labels.get(f.key) ?? f.key))]
+  const names = additionalNames(t, subpage, results, now)
   return [t.subpageOf(subpage.of, names.length), ...names.map(l => `${t.additional}: ${l}`)]
 }
 
@@ -555,6 +561,45 @@ export function text(scan: Scan, results: Result[], lang: Lang, options: TextOpt
   ].join('\n')
 }
 
+/** a page in the overview: its worst light, its path, and its findings, or for a subpage what it adds; at: its place in the reports */
+type OverviewLine = { level: Level; path: string; about: string; at: number }
+
+/**
+ * What --pages found, page by page, before the reports, which get long: per address given that has subpages, itself and
+ * them. Empty without subpages.
+ */
+function overviews(t: Messages, reports: Report[], now: number): { title: string; lines: OverviewLine[] }[] {
+  const groups: { url: string; lines: OverviewLine[] }[] = []
+  reports.forEach(({ scan, results, subpage }, at) => {
+    const names = subpage ? additionalNames(t, subpage, results, now) : []
+    const found = subpage ? t.adds(names.slice(0, 3), Math.max(0, names.length - 3)) : tally(results).map(([l, n]) => t.summary[l](n)).join(' · ')
+    const line = { level: tally(results)[0]?.[0] ?? 'green', path: new URL(scan.finalUrl).pathname, about: scan.incomplete ? `${found} (${t.incompleteShort})` : found, at }
+    if (subpage) groups.at(-1)?.lines.push(line)
+    else groups.push({ url: scan.finalUrl, lines: [line] })
+  })
+  return groups.filter(g => g.lines.length > 1).map(g => ({ title: t.overview(g.url, g.lines.length - 1), lines: g.lines }))
+}
+
+/** The overview of --pages as text, to go before the reports; undefined without subpages. */
+export function overview(reports: Report[], lang: Lang, options: Pick<TextOptions, 'now' | 'color' | 'width'> = {}): string | undefined {
+  const { now = Date.now(), color = false, width = 80 } = options
+  const style = (format: Parameters<typeof styleText>[0], s: string) => (color ? styleText(format, s, { validateStream: false }) : s)
+  const blocks = overviews(MESSAGES[lang], reports, now).map(({ title, lines }) => {
+    // a long path takes a line of its own rather than push all others to the right
+    const column = Math.min(28, Math.max(...lines.map(l => clean(l.path).length)))
+    return [
+      ...wrap(clean(title), width).map(l => style('bold', l)),
+      ...lines.flatMap(({ level, path, about }) => {
+        const head = `  ${color ? style(level, '●') : LIGHT[level]} ${clean(path).padEnd(column)}`
+        const text = wrap(clean(about), width - column - 7)
+        const indent = ' '.repeat(column + 7)
+        return clean(path).length > column ? [head, ...text.map(l => indent + l)] : text.map((l, i) => (i ? indent : `${head}  `) + l)
+      }),
+    ].join('\n')
+  })
+  return blocks.length ? blocks.join('\n\n') : undefined
+}
+
 const escape = (s: string) =>
   clean(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 
@@ -587,6 +632,8 @@ ul { margin: 0; padding: 0 14px 4px 40px; list-style: none }
 .new { margin-right: 6px; padding: 0 5px; border-radius: 4px; background: #0b6bcb; color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase }
 .shot { margin: 24px 0 0 } .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px }
 .shot figcaption { margin-top: 6px; color: var(--dim); font-size: 13px }
+.overview { margin: 0 0 28px; padding: 12px 14px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card) }
+.overview p { margin: 0 0 4px; overflow-wrap: anywhere } .overview ul { padding-left: 18px } .overview a { color: inherit }
 .report + .report { margin-top: 40px; padding-top: 28px; border-top: 2px solid var(--line) }
 li { position: relative; padding: 3px 0; overflow-wrap: anywhere }
 li::before { content: "●"; position: absolute; left: -18px }
@@ -628,7 +675,9 @@ export function htmlReports(reports: Report[], lang: Lang, options: Omit<HtmlOpt
     day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', ...(timeZone ? { timeZone } : {}),
   }).format(now)
 
-  const report = ({ scan, results, compare, subpage, gpc }: Report, first: boolean): string => {
+  const summaries = overviews(t, reports, now)
+  const report = ({ scan, results, compare, subpage, gpc }: Report, at: number): string => {
+    const first = at === 0
     const counts = tally(results)
     const fresh = new Set(compare?.comparison.fresh.map(f => f.key))
     const block = (r: Result, s: Section): string => {
@@ -660,7 +709,7 @@ export function htmlReports(reports: Report[], lang: Lang, options: Omit<HtmlOpt
     const shot = scan.screenshot && BASE64.test(scan.screenshot)
       ? `<figure class="shot"><img src="data:image/jpeg;base64,${scan.screenshot}" alt="${escape(t.shotAlt)}"><figcaption>${escape(t.shotCaption)}</figcaption></figure>\n`
       : ''
-    return `<section class="report">
+    return `<section class="report"${summaries.length ? ` id="page-${at + 1}"` : ''}>
 <header>
 <div class="top">
 <div>
@@ -685,7 +734,11 @@ ${scan.settled || scan.incomplete ? '' : `<p class="warn">${escape(t.unsettled)}
 <title>spurlos · ${escape(reports.map(r => r.scan.finalUrl).join(', '))}</title>
 <style>${CSS}</style>
 <main>
-${reports.map((r, i) => report(r, i === 0)).join('\n')}
+${summaries.map(({ title, lines }) => `<nav class="overview">
+<p class="title">${escape(title)}</p>
+<ul>${lines.map(l => `<li class="${l.level}"><a href="#page-${l.at + 1}">${escape(l.path)}</a><span class="detail"> – ${escape(l.about)}</span></li>`).join('')}</ul>
+</nav>
+`).join('')}${reports.map(report).join('\n')}
 <footer>${escape(t.disclaimer)}</footer>
 </main>
 </html>
