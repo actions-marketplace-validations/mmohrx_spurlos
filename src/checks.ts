@@ -27,9 +27,10 @@ export type OwnReason = 'option' | 'certificate' | 'name' | 'platform'
 export type ConsentMode = { gcs: string; ads: 'granted' | 'denied'; analytics: 'granted' | 'denied' }
 /**
  * What the page says of the visitor's consent by the IAB's TCF before any click: purposes, the numbers of those it
- * reports consent for, none if empty · applies: false where the cookie banner says the GDPR does not apply to this visit
+ * reports consent for, none if empty · applies: false where the cookie banner says the GDPR does not apply to this visit ·
+ * unanswered: the banner has the interface, but gave no answer, so what it reports stays open
  */
-export type Tcf = { purposes: number[]; applies?: false }
+export type Tcf = { purposes: number[]; applies?: false; unanswered?: true }
 /**
  * preconnect: no request went to it, the page only opened a connection ahead (<link rel="preconnect">, Link header) ·
  * afterMove: every request to it came only once spurlos moved the mouse and scrolled ·
@@ -73,7 +74,7 @@ export type AccessibilityProblem = 'lang' | 'images' | 'fields' | 'zoom'
 export type MobileProblem = 'viewport' | 'overflow'
 
 export type Result =
-  | { check: 'third-party'; level: Level; hosts: ThirdParty[]; consent: string[]; selfHosted: string[]; platform?: string; consentMode?: ConsentMode; tcf?: Tcf; banner?: Banner; embeds?: string[] }
+  | { check: 'third-party'; level: Level; hosts: ThirdParty[]; consent: string[]; selfHosted: string[]; platform?: string; consentMode?: ConsentMode; tcf?: Tcf; banner?: Banner; embeds?: string[]; unresolved?: string[] }
   | { check: 'cookies'; level: Level; cookies: CookieFinding[]; storage: StorageFinding[] }
   | { check: 'legal'; level: Level; pages: LegalPage[] }
   | { check: 'policy'; level: Level; read: boolean; url?: string; services: PolicyService[] }
@@ -344,6 +345,7 @@ export function tcPurposes(tcString: string): number[] | undefined {
  */
 export function tcf(scan: Scan): Tcf | undefined {
   if (scan.tcf?.applies === false) return { purposes: [], applies: false }
+  const unanswered = scan.tcf?.unanswered === true
   const found = scan.tcf ? [list(scan.tcf.purposes)] : []
   for (const r of list(scan.requests)) {
     let query: URLSearchParams
@@ -356,8 +358,11 @@ export function tcf(scan: Scan): Tcf | undefined {
     if (purposes) found.push(purposes)
   }
   const most = found.sort((a, b) => b.length - a.length)[0]
-  return most && { purposes: most }
+  return most && { purposes: most, ...(unanswered ? { unanswered: true as const } : {}) }
 }
+
+/** the banner's interface did not answer, and no request tells of consent: yellow, as it could not be checked */
+export const tcfOpen = (c: Tcf | undefined): boolean => c?.unanswered === true && !tcfGranted(c)
 
 /** consent reported before a click is red: who reads it takes the visitor to have agreed */
 export const tcfGranted = (c: Tcf | undefined): boolean => c !== undefined && list(c.purposes).length > 0
@@ -426,8 +431,11 @@ export function thirdParty(scan: Scan): Extract<Result, { check: 'third-party' }
   const iab = tcf(scan)
   const choice = banner(scan)
   const framed = embeds(scan)
-  const level = worst([...hosts.map(hostLevel), ...(consentModeGranted(mode) || tcfGranted(iab) ? ['red' as const] : []), ...(choice ? [bannerLevel(choice)] : [])])
-  return { check: 'third-party', level, hosts, consent: consentManagers(scan), selfHosted, ...(platform ? { platform: platform.name } : {}), ...(mode ? { consentMode: mode } : {}), ...(iab ? { tcf: iab } : {}), ...(choice ? { banner: choice } : {}), ...(framed.length ? { embeds: framed } : {}) }
+  // hosts DNS gave no answer for may hide a tracker: yellow, as that could not be checked
+  const cloak = cloaking(scan)
+  const unresolved = list(scan.cnamesUnknown).filter(h => !cloak(h))
+  const level = worst([...hosts.map(hostLevel), ...(consentModeGranted(mode) || tcfGranted(iab) ? ['red' as const] : []), ...(tcfOpen(iab) || unresolved.length ? ['yellow' as const] : []), ...(choice ? [bannerLevel(choice)] : [])])
+  return { check: 'third-party', level, hosts, consent: consentManagers(scan), selfHosted, ...(platform ? { platform: platform.name } : {}), ...(mode ? { consentMode: mode } : {}), ...(iab ? { tcf: iab } : {}), ...(choice ? { banner: choice } : {}), ...(framed.length ? { embeds: framed } : {}), ...(unresolved.length ? { unresolved } : {}) }
 }
 
 /**
@@ -537,7 +545,7 @@ export function cookies(scan: Scan, now = Date.now()): Result {
   const cloak = cloaking(scan)
   const https = isHttps(scan)
   const found = scan.cookies.map((c): CookieFinding => {
-    // a cookie only a cloaked tracker's host gets is the tracker's, whatever its name
+    // a cookie only a cloaked tracker's host gets is the tracker's, unless its name says better: Cloudflare's __cf_bm
     const service = serviceOfCookie(c.name) ?? cloak(c.domain)?.service
     const missing: CookieFinding['missing'] = []
     if (https && !c.secure) missing.push('Secure')
@@ -729,12 +737,13 @@ export function headers(scan: Scan): Result {
 /** A form that sends over plain http is red; one that sends to another site yellow, as the entries go to someone else. */
 export function forms(scan: Scan): Result {
   const own = ownSite(scan)
+  const cloak = cloaking(scan)
   const found = scan.forms
     .filter(f => /^https?:/.test(f.action))
     .map((f): FormFinding => {
       const u = new URL(f.action)
       if (u.protocol === 'http:') return { ...f, problem: 'unencrypted' }
-      if (site(u.hostname) !== own) return { ...f, problem: 'third-party' }
+      if (site(u.hostname) !== own || cloak(u.hostname)) return { ...f, problem: 'third-party' }
       return f
     })
   const level = worst(found.map(formLevel))
@@ -834,14 +843,16 @@ export function carried(url: string, body: string | undefined, pageUrl: string):
  * The IDs other sites hand on to a third (cookie syncing): the value of a cookie of another site than the page's, at
  * least ten characters with a digit in them, in the address of a request to a third site. As carried entries
  * id:<name>@<domain> of the cookie. A site's own cookie going back to it is none, nor is the page's own cookie: that
- * its analytics gets its ID is how analytics works.
+ * its analytics gets its ID is how analytics works. cloak: a tracker behind a subdomain of the page counts as the site its
+ * CNAME leads to.
  */
-export function cookieIds(cookies: { name: string; domain: string; value: string }[], pageUrls: string[]): (url: string) => string[] {
+export function cookieIds(cookies: { name: string; domain: string; value: string }[], pageUrls: string[], cloak: (host: string) => Cloak | undefined = () => undefined): (url: string) => string[] {
   const own = new Set(pageUrls.map(u => site(new URL(u).hostname)))
+  const partyOf = (host: string) => site(cloak(host)?.cname ?? host)
   // worked out once for all requests: the cookies whose value can be such an ID
   const candidates = cookies.flatMap(c => {
     const domain = c.domain.replace(/^\./, '')
-    const from = site(domain)
+    const from = partyOf(domain)
     const value = decoded(c.value)
     return own.has(from) || value.length < 10 || !/\d/.test(value) ? [] : [{ id: `id:${c.name}@${domain}`, from, value }]
   })
@@ -853,7 +864,7 @@ export function cookieIds(cookies: { name: string; domain: string; value: string
     } catch {
       return []
     }
-    const to = site(host)
+    const to = partyOf(host)
     if (own.has(to)) return []
     const text = decoded(url)
     const out: string[] = []
@@ -1029,6 +1040,8 @@ export const key = {
   host: (host: string) => `third-party ${hostKey(host)}`,
   consentMode: 'consent-mode granted',
   tcf: 'tcf granted',
+  tcfOpen: 'tcf unanswered',
+  unresolved: 'cname unresolved',
   banner: (refuses: boolean) => `consent-banner ${refuses ? 'reject' : 'no-reject'}`,
   cookie: (c: { name: string; domain: string }) => `cookie ${c.name} ${c.domain}`,
   storage: (e: { area: string; key: string }) => `storage ${e.area} ${e.key}`,
@@ -1088,7 +1101,7 @@ function unnumbered(r: Result): Finding[] {
       // the hosts of one service are one finding, at their worst
       const byKey = new Map<string, Level[]>()
       for (const h of list(r.hosts)) byKey.set(key.host(h.host), [...(byKey.get(key.host(h.host)) ?? []), hostLevel(h)])
-      return [...[...byKey].map(([k, levels]) => ({ key: k, level: worst(levels) })), ...(consentModeGranted(r.consentMode) ? [{ key: key.consentMode, level: 'red' as const }] : []), ...(tcfGranted(r.tcf) ? [{ key: key.tcf, level: 'red' as const }] : []), ...(r.banner && !r.banner.reject ? [{ key: key.banner(false), level: 'yellow' as const }] : [])]
+      return [...[...byKey].map(([k, levels]) => ({ key: k, level: worst(levels) })), ...(consentModeGranted(r.consentMode) ? [{ key: key.consentMode, level: 'red' as const }] : []), ...(tcfGranted(r.tcf) ? [{ key: key.tcf, level: 'red' as const }] : []), ...(tcfOpen(r.tcf) ? [{ key: key.tcfOpen, level: 'yellow' as const }] : []), ...(list(r.unresolved).length ? [{ key: key.unresolved, level: 'yellow' as const }] : []), ...(r.banner && !r.banner.reject ? [{ key: key.banner(false), level: 'yellow' as const }] : [])]
     case 'cookies':
       return [
         ...list(r.cookies).map(c => ({ key: key.cookie(c), level: cookieLevel({ ...c, missing: list(c.missing) }) })),

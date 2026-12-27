@@ -19,11 +19,11 @@ const TOOL = {
   title: 'spurlos: check a website',
   description:
     'Opens a website in a fresh browser like a first-time visitor who clicks nothing, and reports what happens before any consent: ' +
-    'requests to third-party servers, which cookie banner loads, whether it offers to refuse without a click, and what Google Consent Mode and the IAB TCF report, cookies and browser storage, email addresses, values of the page address or the cookie IDs of other servers (cookie syncing) sent to third parties, scripts that fingerprint the browser or ask for permissions on load, whether Impressum and privacy policy are ' +
+    'requests to third-party servers, trackers cloaked by CNAME included, which cookie banner loads, whether it offers to refuse without a click, and what Google Consent Mode and the IAB TCF report, cookies and browser storage, email addresses, values of the page address or the cookie IDs of other servers (cookie syncing) sent to third parties, scripts that fingerprint the browser or ask for permissions on load, whether Impressum and privacy policy are ' +
     'linked and reachable and whether the policy names the services found, HTTPS and certificate, security headers and how tight the CSP is, files embedded over http or without ' +
     'integrity, where forms send to, software versions the site discloses, whether it tells search engines noindex, accessibility basics, and how much the page loads and how long it takes. ' +
     'Each check gets a traffic light (red, yellow, green). Passive only: it loads the page, opens the legal pages via their links ' +
-    'and asks http:// once. It is a technical pre-check, not legal advice: say so when passing the result on. Takes 5 to 30 seconds.',
+    'and asks http:// once and DNS for the CNAMEs of the site\'s subdomains. It is a technical pre-check, not legal advice: say so when passing the result on. Takes 5 to 30 seconds.',
   inputSchema: {
     type: 'object',
     properties: {

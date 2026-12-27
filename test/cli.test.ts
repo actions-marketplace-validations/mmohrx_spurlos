@@ -1,5 +1,7 @@
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -57,4 +59,30 @@ test('--pages takes a number from 1 to 10', () => {
     expect(cli('shop.example', `--pages=${value}`)).toMatchObject({ status: 2, stderr: expect.stringContaining('--pages braucht eine Zahl von 1 bis 10') })
   }
   expect(cli('mcp', '--pages', '3')).toMatchObject({ status: 2, stderr: expect.stringContaining('nicht --pages') })
+})
+
+test('a download, a login or an error page among the links is said and left out, and does not end the run with 2', { timeout: 60_000 }, async () => {
+  // a server of its own on this machine: the exit code only shows in the real CLI
+  const server = createServer((req, res) => {
+    if (req.url === '/prospekt') res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment' }).end('x')
+    else if (req.url === '/kunden') res.writeHead(401).end()
+    else if (req.url === '/kaputt') res.writeHead(500, { 'content-type': 'text/html' }).end('kaputt')
+    else res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>x</title><a href="/prospekt">P</a><a href="/kunden">K</a><a href="/kaputt">F</a>')
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+  try {
+    const r = await new Promise<{ code: unknown; stdout: string; stderr: string }>(done =>
+      execFile(process.execPath, ['src/cli.ts', url, '--pages', '5', '--json'], { env: { ...process.env, SPURLOS_LANG: 'de', SPURLOS_AUTH: '' } }, (e, stdout, stderr) => done({ code: e?.code ?? 0, stdout, stderr })),
+    )
+    // red as it is http, not failed
+    expect(r.code).toBe(1)
+    expect(JSON.parse(r.stdout)).toHaveLength(1)
+    expect(r.stderr).toContain(`${url}prospekt ausgelassen, keine Unterseite zum Prüfen: ist ein Download.`)
+    expect(r.stderr).toContain(`${url}kunden ausgelassen, keine Unterseite zum Prüfen: verlangt eine Anmeldung.`)
+    expect(r.stderr).toContain(`${url}kaputt ausgelassen, keine Unterseite zum Prüfen: antwortet mit Status 500.`)
+    expect(r.stderr).toContain(`${url} verlinkt nur 3 passende Unterseiten, gefragt waren 4.`)
+  } finally {
+    server.close()
+  }
 })

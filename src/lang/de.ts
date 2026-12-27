@@ -1,3 +1,4 @@
+import type { PagesNote } from '../pages.ts'
 import type { AccessApi, FingerprintApi, Step } from '../scan.ts'
 import type { AccessibilityProblem, FormFinding, Leak, MobileProblem, HttpRedirect, LegalKind, Level, OwnReason, ResourceFinding, Result } from '../checks.ts'
 import { AUTH_REJECTED, AUTH_REQUIRED, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
@@ -55,6 +56,7 @@ Mit --baseline zählen nur neue rote Befunde.
 Hilft dir spurlos? https://ko-fi.com/mmohrx`,
   disclaimer: 'Technische Vorprüfung – keine Rechtsberatung und keine Aussage darüber, ob die Seite DSGVO-konform ist.',
   openedAs: (url: string) => `aufgerufen als ${url}`,
+  errorPage: (status: number) => `Achtung: Die Seite antwortet mit Status ${status}. Geprüft ist ihre Fehlerseite, nicht das, was dort stehen soll.`,
   asPhone: 'als Smartphone aufgerufen (--mobile)',
   withGpc: 'mit Global Privacy Control aufgerufen (--gpc)',
   unknownLang: (from: string, value: string, langs: string) => `${from} kennt nur ${langs}, nicht ${value}.`,
@@ -87,6 +89,16 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
       : reason
     }`,
   invalidPages: (value: string, max: number) => `--pages braucht eine Zahl von 1 bis ${max}, nicht ${value}.`,
+  skipped: (url: string, reason: string) => `${url} ausgelassen, keine Unterseite zum Prüfen: ${reason}`,
+  pagesNote: (n: PagesNote) =>
+    n.kind === 'away' ? `leitet um auf ${n.to}, einen anderen Server.`
+    : n.kind === 'known' ? `führt zu ${n.to}, das ist schon geprüft.`
+    : n.kind === 'status' ? `antwortet mit Status ${n.status}.`
+    : n.kind === 'few' ? `${n.url} verlinkt nur ${plural(n.found, 'passende Unterseite', 'passende Unterseiten')}, gefragt waren ${n.wanted}.`
+    : `${n.url} leitet um auf ${n.to}. Die Anmeldung gilt dort nicht, deshalb prüft spurlos keine Unterseiten.`,
+  isDownload: 'ist ein Download.',
+  needsLogin: 'verlangt eine Anmeldung.',
+  turnsAway: (status: string) => `weist den Aufruf mit Status ${status} ab.`,
   authFormat: '--auth und SPURLOS_AUTH brauchen benutzer:passwort.',
   invalidOwn: (value: string) => `--own braucht einen Hostnamen wie cdn.firma.de, nicht ${value}.`,
   authOverHttp: 'Die Adresse ist http://, das Passwort geht unverschlüsselt an den Server.',
@@ -169,6 +181,10 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
   consentModeDenied: (gcs: string) => `Google Consent Mode meldet Werbung und Analyse als abgelehnt (gcs=${gcs}). Die Google-Tags senden trotzdem schon, ohne Cookies, und erfahren dabei die IP-Adresse.`,
   tcfGranted: (purposes: number[]) => `meldet Zustimmung zu ${plural(purposes.length, 'Zweck', 'Zwecken')} (${purposes.join(', ')}), bevor jemand etwas gewählt hat`,
   tcfGrantedNote: 'Über das TCF des Werbeverbands IAB erfahren Werbe-Server, welchen Zwecken der Besucher zugestimmt hat; Zweck 1 ist das Speichern auf dem Gerät. Steht dort vorab Zustimmung, behandeln sie ihn, als hätte er zugestimmt. Üblich ist keine, bis der Cookie-Banner die Wahl meldet.',
+  tcfOpen: 'antwortet nicht, der gemeldete Stand bleibt offen',
+  tcfOpenNote: 'Der Cookie-Banner hat eine Schnittstelle nach dem IAB TCF, sie gab aber keine Antwort. Ob er vorab Zustimmung meldet, ließ sich so nicht prüfen; oft lädt der Banner nur langsam oder gar nicht.',
+  unresolved: (n: number) => `CNAME von ${plural(n, 'Subdomain', 'Subdomains')} nicht zu klären`,
+  unresolvedNote: 'Das DNS gab zu diesen Subdomains keine Antwort. Hier zählen sie zur Seite, es könnte sich aber ein Tracker per CNAME dahinter tarnen. Prüf es noch einmal, etwa ohne VPN oder in einem anderen Netz.',
   tcfDenied: 'Über das IAB TCF meldet die Seite vor jeder Wahl keine Zustimmung.',
   tcfNotApplied: 'Über das IAB TCF meldet der Cookie-Banner, die DSGVO gelte für diesen Besuch nicht. Oft richtet er sich nach dem Land der IP-Adresse; prüf dann von einem Anschluss in der EU aus.',
   ownBy: {

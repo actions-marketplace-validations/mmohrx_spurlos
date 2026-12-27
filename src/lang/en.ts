@@ -52,6 +52,7 @@ With --baseline only new red findings count.
 Does spurlos help you? https://ko-fi.com/mmohrx`,
   disclaimer: 'Technical pre-check – not legal advice, and no statement on whether the site complies with the GDPR.',
   openedAs: url => `opened as ${url}`,
+  errorPage: status => `Note: the page answers with status ${status}. What was checked is its error page, not what should be there.`,
   asPhone: 'opened as a phone (--mobile)',
   withGpc: 'opened with Global Privacy Control (--gpc)',
   unknownLang: (from, value, langs) => `${from} only knows ${langs}, not ${value}.`,
@@ -84,6 +85,16 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
       : reason
     }`,
   invalidPages: (value, max) => `--pages needs a number from 1 to ${max}, not ${value}.`,
+  skipped: (url, reason) => `${url} left out, no subpage to check: ${reason}`,
+  pagesNote: n =>
+    n.kind === 'away' ? `it redirects to ${n.to}, another server.`
+    : n.kind === 'known' ? `it leads to ${n.to}, which is checked already.`
+    : n.kind === 'status' ? `it answers with status ${n.status}.`
+    : n.kind === 'few' ? `${n.url} links to only ${plural(n.found, 'suitable subpage', 'suitable subpages')}, ${n.wanted} were asked for.`
+    : `${n.url} redirects to ${n.to}. The login does not apply there, so spurlos checks no subpages.`,
+  isDownload: 'it is a download.',
+  needsLogin: 'it asks for a login.',
+  turnsAway: status => `it turns the request away with status ${status}.`,
   authFormat: '--auth and SPURLOS_AUTH take user:password.',
   invalidOwn: value => `--own takes a host name like cdn.company.com, not ${value}.`,
   authOverHttp: 'The address is http://, the password goes to the server unencrypted.',
@@ -165,6 +176,10 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
   consentNone: 'No known cookie banner found.',
   tcfGranted: purposes => `reports consent for ${plural(purposes.length, 'purpose', 'purposes')} (${purposes.join(', ')}) before anyone chose anything`,
   tcfGrantedNote: 'By the TCF of the ad industry body IAB, ad servers learn which purposes the visitor agreed to; purpose 1 is storing on the device. If it reports consent up front, they treat the visitor as if they had agreed. The usual state is none until the cookie banner reports the choice.',
+  tcfOpen: 'does not answer, what it reports stays open',
+  tcfOpenNote: 'The cookie banner has an interface by the IAB TCF, but it gave no answer. Whether it reports consent up front could not be checked; often the banner just loads slowly or not at all.',
+  unresolved: n => `CNAME of ${plural(n, 'subdomain', 'subdomains')} could not be told`,
+  unresolvedNote: 'DNS gave no answer for these subdomains. Here they count as the site’s, but a tracker cloaked by CNAME may sit behind them. Check again, without a VPN or on another network, say.',
   tcfDenied: 'By the IAB TCF, the site reports no consent before any choice.',
   tcfNotApplied: 'By the IAB TCF, the cookie banner reports that the GDPR does not apply to this visit. It often goes by the country of the IP address; in that case, check from a connection in the EU.',
   ownBy: {

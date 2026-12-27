@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  access, accessibility, blocksZoom, indexing, consentMode, cookieIds, policy, servicesNamed, compare, mobile, carried, leaks, load, consentManagers, preconnects, cookies, disclosure, findings, fingerprinting, forms, headers, https, legal, legalLinks, resources, serviceOfCookie, serviceOfStorage, serviceOfHost,
+  access, accessibility, blocksZoom, cloaking, indexing, consentMode, cookieIds, policy, servicesNamed, compare, mobile, carried, leaks, load, consentManagers, preconnects, cookies, disclosure, findings, fingerprinting, forms, headers, https, legal, legalLinks, resources, serviceOfCookie, serviceOfStorage, serviceOfHost,
   banner, embeds, tcf, tcPurposes, thirdParty, weakCsp, type Banner, type Result,
 } from '../src/checks.ts'
 import { iceHost, type Scan, type Visit } from '../src/scan.ts'
@@ -73,6 +73,16 @@ describe('a tracker cloaked by CNAME', () => {
     expect(cookies({ ...scan, cookies: [{ ...c, domain: 'firma.de' }] }).level).toBe('yellow')
   })
 
+  test('IDs of others that go to it, and its own that go to others, are cookie syncing', () => {
+    const cloak = cloaking(scan)
+    const id = { name: 'IDE', domain: '.doubleclick.net', value: 'abc123456789' }
+    expect(cookieIds([id], [base.url], cloak)('https://metrics.firma.de/?g=abc123456789')).toEqual(['id:IDE@doubleclick.net'])
+    const own = { name: 'v', domain: 'metrics.firma.de', value: 'xyz123456789' }
+    expect(cookieIds([own], [base.url], cloak)('https://ads.anders.de/?g=xyz123456789')).toEqual(['id:v@metrics.firma.de'])
+    expect(cookieIds([own], [base.url], cloak)('https://metrics.firma.de/?g=xyz123456789')).toEqual([])
+    expect(cookieIds([{ ...own, domain: '.firma.de' }], [base.url], cloak)('https://metrics.firma.de/?g=xyz123456789')).toEqual([])
+  })
+
   test('is none on a page of that service itself, nor in a scan of an older spurlos', () => {
     const at = 'https://www.etracker.com/'
     expect(thirdParty({ ...base, url: at, finalUrl: at, cnames: { 'x.etracker.com': ['y.etracker.de'] }, requests: [req('x.etracker.com')] }).hosts).toEqual([])
@@ -111,6 +121,10 @@ describe('IAB TCF', () => {
     expect(tcf({ ...base, requests: [ad(`gdpr=0&gdpr_consent=${tc([1])}`)] })).toBeUndefined()
     expect(thirdParty({ ...base, tcf: { purposes: [1, 2], applies: false } })).toMatchObject({ level: 'green', tcf: { purposes: [], applies: false } })
     expect(thirdParty(base)).not.toHaveProperty('tcf')
+    // no answer from the banner: open, unless a request tells of consent
+    const open = { ...base, tcf: { purposes: [], unanswered: true as const } }
+    expect(findings(thirdParty(open))).toEqual([{ key: 'tcf unanswered', level: 'yellow' }])
+    expect(findings(thirdParty({ ...open, requests: [ad(`gdpr_consent=${tc([1])}`)] })).filter(f => f.key.startsWith('tcf'))).toEqual([{ key: 'tcf granted', level: 'red' }])
   })
 })
 

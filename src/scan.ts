@@ -2,7 +2,7 @@ import { X509Certificate } from 'node:crypto'
 import { Resolver } from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page, type Request as PlaywrightRequest, type Response as PlaywrightResponse } from 'playwright'
-import { carried, cookieIds, legalLinks, preconnects, serviceOfHost, servicesNamed, site } from './checks.ts'
+import { carried, cloaking, cookieIds, legalLinks, preconnects, serviceOfHost, servicesNamed, site } from './checks.ts'
 
 // src/ and dist/ both sit next to package.json
 export const VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
@@ -268,10 +268,14 @@ export type Scan = {
   own?: string[]
   /**
    * what DNS says the hosts of the page's own site stand for (CNAME), hop by hop: metrics.firma.de →
-   * firma.sc.omtrdc.net. Only hosts the page asked and that are another's name; without the page's own host, whose
+   * firma.sc.omtrdc.net. Only hosts the page uses and that are another's name; without the page's own host, whose
    * CNAME is its hosting. Missing where there are none, and in a scan of an older spurlos.
    */
   cnames?: Record<string, string[]>
+  /** the hosts of the page's own site DNS gave no answer for, so a tracker may hide behind them; missing where there are none */
+  cnamesUnknown?: string[]
+  /** the page's HTTP status where it is an error (400 and up): what was checked is then its error page */
+  status?: number
   /** the server asked for the page over http://, to see whether it sends visitors on to https; missing when the page is http */
   http?: Visit
   links: Link[]
@@ -314,9 +318,9 @@ export type Scan = {
   banner?: string[]
   /**
    * what the cookie banner's TCF interface (__tcfapi) told after the first move: the purposes it reports consent for, and
-   * whether it takes the GDPR to apply. Missing where there is none or it did not answer.
+   * whether it takes the GDPR to apply; unanswered where it gave no answer. Missing where there is no such interface.
    */
-  tcf?: { purposes: number[]; applies?: boolean }
+  tcf?: { purposes: number[]; applies?: boolean; unanswered?: true }
   /** what <meta name="generator"> says, often the CMS and its version */
   generator?: string
   /** what <meta name="robots"> and <meta name="googlebot"> say, joined by a comma */
@@ -404,33 +408,42 @@ async function probeHttp(url: string, f: typeof fetch, userAgent: string): Promi
 
 /** the most asking DNS may hold up a scan, all hosts together, in ms; mostly it takes a few */
 const DNS_TIMEOUT_MS = 5000
+/** the most hosts asked for: a page may name thousands of subdomains, and drown the one that matters */
+const MAX_CNAME_HOSTS = 200
 
 /**
- * Follows the CNAMEs of hosts, for those that have one. Only names the browser has just resolved itself, so DNS learns
- * nothing new and no server is asked. A resolver that does not answer leaves a host out: it then counts by its name.
+ * Follows the CNAMEs of hosts, for those that have one. Only names the page itself uses, so no server is asked but DNS.
+ * unknown: the hosts it could not tell of, as DNS failed, did not answer in time or there were too many; that a host has
+ * no CNAME (ENODATA) or does not exist (ENOTFOUND) is an answer.
  */
-export async function cnamesOf(hosts: string[], resolve: ResolveCname = systemCname(), timeoutMs = DNS_TIMEOUT_MS): Promise<Record<string, string[]>> {
+export async function cnamesOf(hosts: string[], resolve?: ResolveCname, timeoutMs = DNS_TIMEOUT_MS): Promise<{ cnames: Record<string, string[]>; unknown: string[] }> {
+  const resolver = resolve ? undefined : new Resolver({ timeout: 2000, tries: 2 })
+  const ask = resolve ?? ((host: string) => resolver!.resolveCname(host))
   const found: Record<string, string[]> = {}
+  const unknown = new Set(hosts)
   const follow = async (host: string) => {
     let name = host
     // a chain longer than that is broken, or a loop
     for (let hop = 0; hop < 8; hop++) {
-      const next = (await resolve(name).catch(() => []))[0]?.toLowerCase().replace(/\.$/, '')
-      if (!next || next === host || found[host]?.includes(next)) return
+      let next: string | undefined
+      try {
+        next = (await ask(name))[0]?.toLowerCase().replace(/\.$/, '')
+      } catch (e) {
+        if (!['ENODATA', 'ENOTFOUND'].includes(String((e as { code?: unknown })?.code))) return
+      }
+      if (!next || next === host || found[host]?.includes(next)) break
       ;(found[host] ??= []).push(next)
       name = next
     }
+    unknown.delete(host)
   }
   let timer: NodeJS.Timeout | undefined
-  await Promise.race([Promise.all(hosts.map(follow)), new Promise(r => (timer = setTimeout(r, timeoutMs)))])
+  await Promise.race([Promise.all(hosts.slice(0, MAX_CNAME_HOSTS).map(follow)), new Promise(r => (timer = setTimeout(r, timeoutMs)))])
   clearTimeout(timer)
-  // a copy: a late answer changes nothing any more
-  return structuredClone(found)
-}
-
-function systemCname(): ResolveCname {
-  const resolver = new Resolver({ timeout: 2000, tries: 2 })
-  return host => resolver.resolveCname(host)
+  // copies: a late answer changes nothing any more
+  const out = { cnames: structuredClone(found), unknown: [...unknown] }
+  resolver?.cancel()
+  return out
 }
 
 /**
@@ -563,12 +576,6 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
     const tcf = await tcfState(page)
 
     const jar = await context.cookies()
-    // what other sites' cookies hold turns up in requests to a third: cookie syncing. Only the values are compared, none kept
-    const idsIn = cookieIds(jar, [url, page.url()])
-    for (const r of requests) {
-      const ids = idsIn(r.url)
-      if (ids.length) r.carries = [...(r.carries ?? []), ...ids]
-    }
     const cookies = jar.map((c): Cookie => ({
       name: c.name,
       domain: c.domain.replace(/^\./, ''),
@@ -678,6 +685,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
       sandbox,
       banner,
     }
+    if (response.status() >= 400) result.status = response.status()
     if (tls?.validTo) result.certificate = { validTo: tls.validTo, issuer: tls.issuer ?? '', ...names }
     if (options.own?.length) result.own = options.own
     if (mobile) result.mobile = true
@@ -689,25 +697,37 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
     if (generator) result.generator = generator
     if (robots) result.metaRobots = robots
     if (screenshot) result.screenshot = screenshot
-    // DNS, the http probe and the legal pages do not depend on each other: ask them all at once.
+    // the http probe and the legal pages do not depend on each other: ask them all at once.
     // http:// as the page was asked: some servers answer a bot there with the page and a browser with a redirect.
     // One page can be both Impressum and Datenschutz; open it once.
     // The privacy policy's text is read for the names of services, as the second browser shows it, without scripts.
     const found = legalLinks(links, finalUrl)
     const privacy = found.find(l => l.kind === 'datenschutz')?.href
-    const itself = [url, finalUrl].map(u => new URL(u).hostname)
-    const ownHosts = [...new Set([...requests.map(r => r.host), ...preconnects(result).map(u => new URL(u).hostname)])].filter(h => !itself.includes(h) && itself.some(i => site(i) === site(h)))
-    const [cnames, http, ...legal] = await Promise.all([
-      cnamesOf(ownHosts, options.resolveCname),
+    const [http, ...legal] = await Promise.all([
       finalUrl.startsWith('https:') ? probeHttp(finalUrl.replace(/^https:/, 'http:'), options.fetch ?? fetch, userAgent) : undefined,
       ...[...new Set(found.map(l => l.href))].map(u => visitor(u, u === privacy)),
     ])
-    if (Object.keys(cnames).length) result.cnames = cnames
     if (http) result.http = http
     result.legal = legal.filter(v => v !== undefined).map(({ text: _, ...v }) => v as Visit)
     // a few words are a page that loads its text by script, or no policy at all
     const text = legal.find(v => v?.url === privacy)?.text ?? ''
     if (privacy && text.trim().length >= 200) result.policy = { url: privacy, named: servicesNamed(text) }
+
+    // The page stayed open meanwhile and may have asked for more: from here on the list is closed, so DNS is asked about
+    // every host in it, and a tracker that comes late is no less one
+    result.requests = [...requests]
+    for (const r of result.requests.slice(before)) r.afterMove = true
+    const itself = [url, finalUrl].map(u => new URL(u).hostname)
+    const used = [...result.requests.map(r => r.host), ...[...preconnects(result), ...forms.map(f => f.action).filter(a => /^https?:/.test(a))].map(u => new URL(u).hostname)]
+    const { cnames, unknown } = await cnamesOf([...new Set(used)].filter(h => !itself.includes(h) && itself.some(i => site(i) === site(h))), options.resolveCname)
+    if (Object.keys(cnames).length) result.cnames = cnames
+    if (unknown.length) result.cnamesUnknown = unknown
+    // what other sites' cookies hold turns up in requests to a third: cookie syncing. Only the values are compared, none kept
+    const idsIn = cookieIds(jar, [url, finalUrl], cloaking(result))
+    for (const r of result.requests) {
+      const ids = idsIn(r.url)
+      if (ids.length) r.carries = [...(r.carries ?? []), ...ids]
+    }
     return result
   } catch (e) {
     throw timedOut ? new Error(TIMED_OUT) : e
@@ -821,34 +841,51 @@ async function bannerButtons(page: Page): Promise<string[]> {
   return [...new Set(found.flat())].slice(0, 50)
 }
 
+/** how long the cookie banner may take to answer over its TCF interface, in ms: some load late */
+const TCF_TIMEOUT_MS = 5000
+
 /**
  * Asks the cookie banner what it tells ad servers of the visitor's consent, by the interface the TCF gives every
- * script for that: it only reads, and chooses nothing. A stub whose banner never loaded does not answer; neither may
- * hold up the scan. What comes back is the page's word, so only numbers of purposes and true or false get through.
+ * script for that: it only reads, and chooses nothing. Undefined where the page has no such interface; unanswered where
+ * it has one that gives no answer, such as a stub whose banner never loads. The page may answer anything and hold back
+ * its own timers, so the time is kept here, and only numbers of purposes and true or false get through.
  */
 async function tcfState(page: Page): Promise<Scan['tcf']> {
-  return page
-    .evaluate(
-      () =>
-        new Promise<{ purposes: number[]; applies?: boolean } | undefined>(resolve => {
-          const api = (window as any).__tcfapi
-          if (typeof api !== 'function') return resolve(undefined)
-          setTimeout(() => resolve(undefined), 2000)
-          // getTCData is gone since TCF 2.2; a listener is told the present state at once
-          api('addEventListener', 2, (data: any, success: boolean) => {
+  const unanswered = { purposes: [], unanswered: true as const }
+  let timer: NodeJS.Timeout | undefined
+  const answer: unknown = await Promise.race([
+    new Promise(resolve => (timer = setTimeout(() => resolve('late'), TCF_TIMEOUT_MS))),
+    page
+      .evaluate(
+        () =>
+          new Promise<unknown>(resolve => {
+            const api = (window as any).__tcfapi
+            if (typeof api !== 'function') return resolve(null)
             try {
-              if (!success || !data) return
-              if (typeof data.listenerId === 'number') api('removeEventListener', 2, () => {}, data.listenerId)
-              const consents = data.purpose?.consents ?? {}
-              const purposes = Array.from({ length: 24 }, (_, i) => i + 1).filter(p => consents[p] === true)
-              resolve({ purposes, ...(typeof data.gdprApplies === 'boolean' ? { applies: data.gdprApplies } : {}) })
+              // getTCData is gone since TCF 2.2; a listener is told the present state at once
+              api('addEventListener', 2, (data: any, success: boolean) => {
+                try {
+                  if (typeof data?.listenerId === 'number') api('removeEventListener', 2, () => {}, data.listenerId)
+                  if (!success || !data) return resolve('failed')
+                  const consents = data.purpose?.consents ?? {}
+                  resolve({ purposes: Array.from({ length: 24 }, (_, i) => i + 1).filter(p => consents[p] === true), applies: data.gdprApplies })
+                } catch {
+                  resolve('failed')
+                }
+              })
             } catch {
-              resolve(undefined)
+              resolve('failed')
             }
-          })
-        }),
-    )
-    .catch(() => undefined)
+          }),
+      )
+      .catch(() => null),
+  ])
+  clearTimeout(timer)
+  if (answer === null) return undefined
+  if (typeof answer !== 'object') return unanswered
+  const { purposes, applies } = answer as { purposes?: unknown; applies?: unknown }
+  if (!Array.isArray(purposes)) return unanswered
+  return { purposes: purposes.filter(p => Number.isInteger(p) && p >= 1 && p <= 24), ...(typeof applies === 'boolean' ? { applies } : {}) }
 }
 
 /** A second, separate browser for opening single URLs: only the documents load, nothing of it counts towards the scan. */

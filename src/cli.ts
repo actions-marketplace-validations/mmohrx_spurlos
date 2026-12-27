@@ -5,10 +5,10 @@ import { parseArgs, styleText } from 'node:util'
 import { compare, findings, runChecks, type Result } from './checks.ts'
 import { LANGS, MESSAGES, pickLang } from './lang/index.ts'
 import { serve } from './mcp.ts'
-import { MAX_PAGES, visitAll } from './pages.ts'
+import { MAX_PAGES, visitAll, type Turn } from './pages.ts'
 import { pdf } from './pdf.ts'
 import { banner, clean, htmlReports, jsonReports, sarifReports, text, type Report } from './report.ts'
-import { firstLine, messageOf, ownHosts, scan, toUrl, warnsNoSandbox, type Step } from './scan.ts'
+import { AUTH_REJECTED, AUTH_REQUIRED, firstLine, messageOf, ownHosts, REFUSED, scan, toUrl, warnsNoSandbox, type Step } from './scan.ts'
 
 // colors only in a terminal that wants them: tty.hasColors() honours NO_COLOR, FORCE_COLOR and TERM
 const color = process.stdout.isTTY && process.stdout.hasColors()
@@ -215,7 +215,7 @@ async function check(args: string[]) {
   let failed = false
   let warned = false
   // one after the other: each scan starts its own Chromium
-  const visit = async (url: string, n: number, total: number): Promise<Report | undefined> => {
+  const visit = async (url: string, { n, total, picked }: Turn): Promise<Report | undefined> => {
     const { host, pathname } = new URL(url)
     const progress = spinner(`${total > 1 ? `(${n}/${total}) ` : ''}${host}${pages > 1 && pathname !== '/' ? pathname : ''}`)
     try {
@@ -227,14 +227,25 @@ async function check(args: string[]) {
       warned = true
       return { scan: s, results, ...(before && baselineFile ? { compare: { file: baselineFile, comparison: compare(results, before), before } } : {}) }
     } catch (e) {
+      const why = firstLine(e)
+      // a link spurlos picked itself may lead to no page a visitor sees: said, but no failure of the addresses given
+      const none = !picked ? undefined
+        : /Download is starting/.test(why) ? say.isDownload
+        : why === AUTH_REQUIRED || why === AUTH_REJECTED ? say.needsLogin
+        : why.startsWith(`${REFUSED} `) ? say.turnsAway(why.slice(REFUSED.length + 1))
+        : undefined
+      if (none) {
+        console.error(clean(`spurlos: ${say.skipped(url, none)}`))
+        return undefined
+      }
       // it may quote what the server sent
-      console.error(clean(`spurlos: ${say.failed(url, firstLine(e))}`))
+      console.error(clean(`spurlos: ${say.failed(url, why)}`))
       failed = true
       return undefined
     }
   }
   // the login goes to the address given only, so no link leads it elsewhere
-  const reports = await visitAll(urls, pages, visit, auth && urls[0] ? new URL(urls[0]).origin : undefined)
+  const reports = await visitAll(urls, pages, visit, note => console.error(clean(`spurlos: ${note.kind === 'few' || note.kind === 'login' ? say.pagesNote(note) : say.skipped(note.url, say.pagesNote(note))}`)), auth && urls[0] ? new URL(urls[0]).origin : undefined)
   if (!reports.length) {
     process.exitCode = 2
     return
@@ -258,7 +269,7 @@ async function check(args: string[]) {
       }
     } else
       report =
-        format === 'json' ? jsonReports(reports, lang)
+        format === 'json' ? jsonReports(reports, lang, pages > 1)
         : format === 'sarif' ? sarifReports(reports, lang)
         : format === 'html' ? htmlPage()
         : reports.map(r => text(r.scan, r.results, lang, { color: color && !file, verbose: values.verbose ?? false, width, ...(r.compare ? { compare: r.compare } : {}), ...(r.subpage ? { subpage: r.subpage } : {}) })).join('\n\n\n')

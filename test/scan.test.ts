@@ -1,5 +1,6 @@
+import type { BrowserContext } from 'playwright'
 import { describe, expect, test } from 'vitest'
-import { hostLevel, runChecks, type Result } from '../src/checks.ts'
+import { findings, hostLevel, runChecks, type Result } from '../src/checks.ts'
 import { text } from '../src/report.ts'
 import { MESSAGES } from '../src/lang/index.ts'
 import { BOT_AGENT, cnamesOf, PHONE, REFUSED, scan, TIMED_OUT } from '../src/scan.ts'
@@ -57,7 +58,7 @@ describe('scan', { timeout: 30_000 }, () => {
     const resolveCname = async (host: string) => {
       asked.push(host)
       const name = names[host]
-      if (!name) throw new Error('queryCname ENODATA')
+      if (!name) throw Object.assign(new Error('queryCname ENODATA'), { code: 'ENODATA' })
       return [name]
     }
     const s = await scan(`${SITE}/cloaked.html`, { setup: offline, fetch: redirects, resolveCname })
@@ -70,7 +71,7 @@ describe('scan', { timeout: 30_000 }, () => {
     expect(text(s, runChecks(s), 'en')).toContain('Adobe Analytics, cloaked by CNAME to shop.example.sc.omtrdc.net (1 request)')
   })
 
-  test('what the cookie banner reports by the TCF is asked without a click; a stub that never answers is no answer', async () => {
+  test('what the cookie banner reports by the TCF is asked without a click; a stub that never answers is yellow', async () => {
     const at = async (query: string) => {
       const s = await scan(`${SITE}/tcf.html?${query}`, { setup: offline, fetch: redirects })
       return { tcf: s.tcf, level: pick(runChecks(s), 'third-party').level, de: text(s, runChecks(s), 'de', { verbose: true }) }
@@ -79,13 +80,76 @@ describe('scan', { timeout: 30_000 }, () => {
     expect(granted).toMatchObject({ tcf: { purposes: [1, 7], applies: true }, level: 'red', de: expect.stringContaining('IAB TCF – meldet Zustimmung zu 2 Zwecken (1, 7), bevor jemand etwas gewählt hat') })
     expect(denied).toMatchObject({ tcf: { purposes: [], applies: true }, level: 'green', de: expect.stringContaining('vor jeder Wahl keine Zustimmung') })
     expect(abroad).toMatchObject({ level: 'green', de: expect.stringContaining('die DSGVO gelte für diesen') })
-    expect(stub.tcf).toBeUndefined()
+    expect(stub).toMatchObject({ tcf: { purposes: [], unanswered: true }, level: 'yellow', de: expect.stringContaining('IAB TCF – antwortet nicht') })
   })
 
   test('CNAMEs are followed hop by hop; a loop ends, and a resolver that never answers holds nothing up', async () => {
     const names: Record<string, string> = { 'a.x.de': 'B.y.net.', 'b.y.net': 'c.z.net', 'l1.x.de': 'l2.x.de', 'l2.x.de': 'l1.x.de' }
-    const resolve = (host: string) => (host === 'stuck.x.de' ? new Promise<string[]>(() => {}) : names[host] ? Promise.resolve([names[host]]) : Promise.reject(new Error('ENODATA')))
-    expect(await cnamesOf(['a.x.de', 'l1.x.de', 'none.x.de', 'stuck.x.de'], resolve, 100)).toEqual({ 'a.x.de': ['b.y.net', 'c.z.net'], 'l1.x.de': ['l2.x.de'] })
+    const failed = (code: string) => Promise.reject(Object.assign(new Error(code), { code }))
+    const resolve = (host: string) =>
+      host === 'stuck.x.de' ? new Promise<string[]>(() => {}) : host === 'refused.x.de' ? failed('ECONNREFUSED') : names[host] ? Promise.resolve([names[host]]) : failed(host === 'gone.x.de' ? 'ENOTFOUND' : 'ENODATA')
+    expect(await cnamesOf(['a.x.de', 'l1.x.de', 'none.x.de', 'gone.x.de', 'stuck.x.de', 'refused.x.de'], resolve, 100)).toEqual({
+      cnames: { 'a.x.de': ['b.y.net', 'c.z.net'], 'l1.x.de': ['l2.x.de'] },
+      unknown: ['stuck.x.de', 'refused.x.de'],
+    })
+    // a flood of subdomains is cut off, and what was cut is said
+    const many = Array.from({ length: 5000 }, (_, i) => `h${i}.x.de`)
+    let asked = 0
+    const { unknown } = await cnamesOf(many, () => (asked++, failed('ENODATA')))
+    expect(asked).toBe(200)
+    expect(unknown).toHaveLength(4800)
+  })
+
+  /** one page of its own under SITE, everything else empty */
+  const only = (body: string, status = 200) => async (context: BrowserContext) => {
+    await context.route('**/*', route => (new URL(route.request().url()).origin === SITE ? route.fulfill({ status, contentType: 'text/html', body: `<!doctype html><html lang="de"><title>x</title>${body}` }) : route.fulfill({ status: 200, body: '' })))
+  }
+  const tracker = async (host: string) => {
+    if (host === 'metrics.shop.example') return ['shop.sc.omtrdc.net']
+    throw Object.assign(new Error('ENODATA'), { code: 'ENODATA' })
+  }
+
+  test('a subdomain DNS tells nothing of is yellow and named, not silently the site’s', async () => {
+    const resolveCname = () => Promise.reject(Object.assign(new Error('x'), { code: 'ECONNREFUSED' }))
+    const s = await scan(`${SITE}/`, { setup: only('<script src="https://metrics.shop.example/a.js"></script>'), fetch: redirects, resolveCname })
+    expect(s.cnamesUnknown).toEqual(['metrics.shop.example'])
+    const results = runChecks(s)
+    expect(pick(results, 'third-party')).toMatchObject({ level: 'yellow', hosts: [], unresolved: ['metrics.shop.example'] })
+    expect(findings(pick(results, 'third-party'))).toEqual([{ key: 'cname unresolved', level: 'yellow' }])
+    const de = text(s, results, 'de')
+    expect(de).toContain('CNAME von 1 Subdomain nicht zu klären – metrics.shop.example')
+    expect(de).not.toContain('Beim Aufruf ging keine Anfrage')
+  })
+
+  test('a cloaked tracker asked for only while the legal pages open is one too, and gets the IDs of others', async () => {
+    const late = '<script>setTimeout(() => fetch("https://metrics.shop.example/a?g=abc123456789", { mode: "no-cors" }), 3000)</script>'
+    const setup = async (context: BrowserContext) => {
+      await context.addCookies([{ name: 'IDE', value: 'abc123456789', domain: '.doubleclick.net', path: '/' }])
+      await only(late)(context)
+    }
+    const slow: typeof fetch = async (...args) => (await new Promise(r => setTimeout(r, 5000)), redirects(...args))
+    const s = await scan(`${SITE}/`, { settleMs: 1000, setup, fetch: slow, resolveCname: tracker })
+    expect(s.requests.at(-1)).toMatchObject({ host: 'metrics.shop.example', afterMove: true, carries: ['id:IDE@doubleclick.net'] })
+    expect(pick(runChecks(s), 'third-party')).toMatchObject({ level: 'red', hosts: [{ host: 'metrics.shop.example', cname: 'shop.sc.omtrdc.net' }] })
+  })
+
+  test('a form that sends to a cloaked tracker is yellow, though nothing else asked for it', async () => {
+    const s = await scan(`${SITE}/`, { setup: only('<form method="post" action="https://metrics.shop.example/s"></form>'), fetch: redirects, resolveCname: tracker })
+    expect(pick(runChecks(s), 'forms')).toMatchObject({ level: 'yellow', forms: [{ problem: 'third-party' }] })
+  })
+
+  test('an error page says that it is one', async () => {
+    const s = await scan(`${SITE}/kaputt`, { setup: only('kaputt', 500), fetch: redirects })
+    expect(s.status).toBe(500)
+    expect(text(s, runChecks(s), 'de')).toContain('Die Seite antwortet mit Status 500.')
+    expect(text(s, runChecks(s), 'en')).toContain('the page answers with status 500.')
+  })
+
+  test('of what the TCF interface answers only numbers of purposes get through, whatever the page does to its own arrays', async () => {
+    const hostile = '<script>window.__tcfapi = (c, v, cb) => { const f = Array.prototype.filter; Array.prototype.filter = () => [1n, "<b>", 99, 2]; cb({ purpose: {} }, true); Array.prototype.filter = f }</script>'
+    const s = await scan(`${SITE}/`, { setup: only(hostile), fetch: redirects })
+    expect(s.tcf).toEqual({ purposes: [2] })
+    expect(() => JSON.stringify(s)).not.toThrow()
   })
 
   test('links and forms inside shadow roots count', async () => {

@@ -1,5 +1,5 @@
 import {
-  abroad, bannerLevel, EMBEDDED, isTracker, certLevel, consentModeGranted, tcfGranted, load, cookieLevel, leakLevel, accessLevel, fingerprintLevel, legalBlocked, SEVERITY, disclosureLevel, formLevel, httpLevel, hostLevel, key, legalLevel, numbered, resourceLevel, storageLevel, withoutQuery,
+  abroad, bannerLevel, EMBEDDED, isTracker, certLevel, consentModeGranted, tcfGranted, tcfOpen, load, cookieLevel, leakLevel, accessLevel, fingerprintLevel, legalBlocked, SEVERITY, disclosureLevel, formLevel, httpLevel, hostLevel, key, legalLevel, numbered, resourceLevel, storageLevel, withoutQuery,
   type Comparison, type Level, type OwnReason, type Result, type ThirdParty,
 } from './checks.ts'
 import type { Subpage } from './pages.ts'
@@ -111,12 +111,19 @@ function unkeyed(t: Messages, r: Result, now: number): Section {
       // the same by the TCF, for every ad server that reads it
       const iab = r.tcf
       if (iab && tcfGranted(iab)) modeItems.push(item(key.tcf, 'red', 'IAB TCF', t.tcfGranted(iab.purposes)))
-      if (iab) modeNotes.push(tcfGranted(iab) ? t.tcfGrantedNote : iab.applies === false ? t.tcfNotApplied : t.tcfDenied)
+      if (tcfOpen(iab)) modeItems.push(item(key.tcfOpen, 'yellow', 'IAB TCF', t.tcfOpen))
+      if (iab) modeNotes.push(tcfGranted(iab) ? t.tcfGrantedNote : tcfOpen(iab) ? t.tcfOpenNote : iab.applies === false ? t.tcfNotApplied : t.tcfDenied)
+      // hosts DNS told nothing of: a few by name, all in --json
+      const open = r.unresolved ?? []
+      if (open.length) {
+        modeItems.push(item(key.unresolved, 'yellow', t.unresolved(open.length), open.slice(0, 3).join(', ') + (open.length > 3 ? ' …' : '')))
+        modeNotes.push(t.unresolvedNote)
+      }
       // what the banner offers without a click; a baseline from an older spurlos has none
       const choice = r.banner
       const bannerItems = choice ? [item(key.banner(!!choice.reject), bannerLevel(choice), t.bannerLabel, choice.reject ? t.bannerReject(choice.reject) : t.bannerNoReject(choice.accept))] : []
       const bannerNotes = choice && !choice.reject ? [t.bannerNoRejectNote] : []
-      if (!r.hosts.length) return { value: t.none, items: [...modeItems, ...bannerItems], notes: [t.thirdPartyNone, ...modeNotes, ...selfHosted, ...consent, ...bannerNotes] }
+      if (!r.hosts.length) return { value: t.none, items: [...modeItems, ...bannerItems], notes: [...(open.length ? [] : [t.thirdPartyNone]), ...modeNotes, ...selfHosted, ...consent, ...bannerNotes] }
       const hints = [
         categories.has('fonts') ? t.thirdPartyHint.fonts : null,
         categories.has('cdn') ? t.thirdPartyHint.cdn : null,
@@ -389,7 +396,8 @@ function data({ scan, results, compare, subpage }: Report, lang: Lang) {
 }
 
 /**
- * The full result as JSON: one object for one page, a list of them for several. The values stay as the page sent
+ * The full result as JSON: one object for one page, a list of them for several, or with asList for one too, as --pages
+ * may find no other. The values stay as the page sent
  * them; JSON.stringify escapes C0 control characters, the rest of UNSAFE is escaped here, so printing the JSON cannot
  * steer the terminal either.
  */
@@ -397,8 +405,8 @@ export function json(scan: Scan, results: Result[], lang: Lang, compare?: Report
   return jsonReports([{ scan, results, ...(compare ? { compare } : {}) }], lang)
 }
 
-export function jsonReports(reports: Report[], lang: Lang): string {
-  const out = reports.length === 1 && reports[0] ? data(reports[0], lang) : reports.map(r => data(r, lang))
+export function jsonReports(reports: Report[], lang: Lang, asList = false): string {
+  const out = !asList && reports.length === 1 && reports[0] ? data(reports[0], lang) : reports.map(r => data(r, lang))
   return safeJson(out)
 }
 
@@ -515,6 +523,7 @@ export function text(scan: Scan, results: Result[], lang: Lang, options: TextOpt
   return [
     `${style('bold', 'spurlos')} ${style('dim', VERSION)}  ${style('cyan', clean(scan.finalUrl))}`,
     ...(scan.finalUrl !== scan.url ? [style('dim', t.openedAs(clean(scan.url)))] : []),
+    ...(scan.status ? wrap(t.errorPage(scan.status), width).map(l => style('yellow', l)) : []),
     ...(scan.mobile ? [style('dim', t.asPhone)] : []),
     ...(scan.gpc ? [style('dim', t.withGpc)] : []),
     ...(compare ? [style('dim', clean(t.compared(compare.file, compare.comparison.fresh.length, compare.comparison.gone.length)))] : []),
@@ -621,6 +630,7 @@ export function htmlReports(reports: Report[], lang: Lang, options: Omit<HtmlOpt
     const sorted = sections(t, results, now)
     const meta = [
       ...(scan.finalUrl !== scan.url ? [t.openedAs(scan.url)] : []),
+      ...(scan.status ? [t.errorPage(scan.status)] : []),
       ...(scan.mobile ? [t.asPhone] : []),
       ...(scan.gpc ? [t.withGpc] : []),
       t.checkedAt(date),
