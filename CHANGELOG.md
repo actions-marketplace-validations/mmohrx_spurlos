@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 – 2026-12-27
 
 - The GitHub Action works again: its setup failed with “No pnpm version is specified” before any check. CI now runs the action itself.
 - The GitHub Action can watch a site: with the new input `watch` it remembers the findings in a file of the repository, checks a second time when something changed, and gives the text for an issue about what is new and what is gone. The workflow to copy is in [docs/en/ci.md](docs/en/ci.md).
