@@ -126,6 +126,8 @@ The exact rules are in [docs/en/checks.md](docs/en/checks.md): which headers are
 
 `spurlos mcp` starts an [MCP](https://modelcontextprotocol.io) server over stdio. An assistant like Claude can then check sites itself, e.g. when asked “Check example.com and explain what is red”. The server offers one tool, `scan`, with `url` and optionally `lang` (`de`, `en`), `format` (`text` or `json`), `own` (a list of host names, as with `--own`), `mobile` (`true` as with `--mobile`) and `gpc` (`true` as with `--gpc`). It runs on your machine, like the CLI: the assistant starts it itself and talks to it over stdin and stdout. There is no open port, so it needs no token either.
 
+The server is listed on Glama too, with its tool and a rating: [![spurlos on Glama](https://glama.ai/mcp/servers/mmohrx/spurlos/badges/score.svg)](https://glama.ai/mcp/servers/mmohrx/spurlos)
+
 In Claude Code:
 
 ```
