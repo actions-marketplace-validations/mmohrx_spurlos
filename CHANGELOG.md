@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 – 2026-12-27
 
 - spurlos can now be installed with Homebrew: `brew install mmohrx/tap/spurlos`.
 - `spurlos install-browser` downloads the browser spurlos needs, in the version that fits. If the browser is missing, spurlos now names this command instead of a path that does not exist.
