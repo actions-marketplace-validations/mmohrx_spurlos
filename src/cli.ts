@@ -5,6 +5,7 @@ import { parseArgs, styleText } from 'node:util'
 import { compare, findings, runChecks, type Result } from './checks.ts'
 import { LANGS, MESSAGES, pickLang } from './lang/index.ts'
 import { serve } from './mcp.ts'
+import { MAX_PAGES, visitAll } from './pages.ts'
 import { pdf } from './pdf.ts'
 import { banner, clean, htmlReports, jsonReports, sarifReports, text, type Report } from './report.ts'
 import { firstLine, messageOf, ownHosts, scan, toUrl, warnsNoSandbox, type Step } from './scan.ts'
@@ -26,6 +27,7 @@ const OPTIONS = {
   own: { type: 'string', multiple: true },
   mobile: { type: 'boolean' },
   gpc: { type: 'boolean' },
+  pages: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } as const
 
@@ -62,7 +64,7 @@ else await check(positionals)
 
 async function mcp() {
   // the format is the client's to choose, per call
-  const ignored = (['json', 'html', 'pdf', 'sarif', 'output', 'baseline', 'auth', 'verbose', 'own', 'mobile', 'gpc'] as const).filter(f => values[f]).map(f => `--${f}`)
+  const ignored = (['json', 'html', 'pdf', 'sarif', 'output', 'baseline', 'auth', 'verbose', 'own', 'mobile', 'gpc', 'pages'] as const).filter(f => values[f]).map(f => `--${f}`)
   if (ignored.length) {
     console.error(`spurlos: ${say.mcpOnly(ignored.join(', '))}`)
     process.exit(2)
@@ -198,30 +200,41 @@ async function check(args: string[]) {
   }
   const own = owned.hosts
 
+  const pages = values.pages === undefined ? 1 : /^\d{1,2}$/.test(values.pages) ? Number(values.pages) : 0
+  if (pages < 1 || pages > MAX_PAGES) {
+    console.error(clean(`spurlos: ${say.invalidPages(values.pages ?? '', MAX_PAGES)}`))
+    process.exit(2)
+  }
+
   const baselineFile = values.baseline
   const baseline = baselineFile ? await readBaseline(baselineFile) : undefined
 
   const ua = values['user-agent']
   // the picture only goes into HTML and PDF
   const screenshot = targets.some(t => t.format === 'html' || t.format === 'pdf')
-  const reports: Report[] = []
   let failed = false
+  let warned = false
   // one after the other: each scan starts its own Chromium
-  for (const [i, url] of urls.entries()) {
-    const progress = spinner(`${urls.length > 1 ? `(${i + 1}/${urls.length}) ` : ''}${new URL(url).host}`)
+  const visit = async (url: string, n: number, total: number): Promise<Report | undefined> => {
+    const { host, pathname } = new URL(url)
+    const progress = spinner(`${total > 1 ? `(${n}/${total}) ` : ''}${host}${pages > 1 && pathname !== '/' ? pathname : ''}`)
     try {
       const s = await scan(url, { ...(ua ? { userAgent: ua } : {}), ...(auth ? { auth } : {}), ...(screenshot ? { screenshot } : {}), ...(own.length ? { own } : {}), ...(values.mobile ? { mobile: true } : {}), ...(values.gpc ? { gpc: true } : {}), ...(progress ? { onStep: progress.step } : {}) }).finally(() => progress?.stop())
       const results = runChecks(s)
-      const before = baseline?.(s.url, s.finalUrl, urls.length === 1)
-      reports.push({ scan: s, results, ...(before && baselineFile ? { compare: { file: baselineFile, comparison: compare(results, before), before } } : {}) })
+      const before = baseline?.(s.url, s.finalUrl, urls.length === 1 && pages === 1)
       // on stderr, so it neither ends up in --json nor gets lost
-      if (warnsNoSandbox(s) && reports.length === 1) console.error(`spurlos: ${say.noSandbox}`)
+      if (warnsNoSandbox(s) && !warned) console.error(`spurlos: ${say.noSandbox}`)
+      warned = true
+      return { scan: s, results, ...(before && baselineFile ? { compare: { file: baselineFile, comparison: compare(results, before), before } } : {}) }
     } catch (e) {
       // it may quote what the server sent
       console.error(clean(`spurlos: ${say.failed(url, firstLine(e))}`))
       failed = true
+      return undefined
     }
   }
+  // the login goes to the address given only, so no link leads it elsewhere
+  const reports = await visitAll(urls, pages, visit, auth && urls[0] ? new URL(urls[0]).origin : undefined)
   if (!reports.length) {
     process.exitCode = 2
     return
@@ -248,7 +261,7 @@ async function check(args: string[]) {
         format === 'json' ? jsonReports(reports, lang)
         : format === 'sarif' ? sarifReports(reports, lang)
         : format === 'html' ? htmlPage()
-        : reports.map(r => text(r.scan, r.results, lang, { color: color && !file, verbose: values.verbose ?? false, width, ...(r.compare ? { compare: r.compare } : {}) })).join('\n\n\n')
+        : reports.map(r => text(r.scan, r.results, lang, { color: color && !file, verbose: values.verbose ?? false, width, ...(r.compare ? { compare: r.compare } : {}), ...(r.subpage ? { subpage: r.subpage } : {}) })).join('\n\n\n')
     if (file) {
       try {
         await writeFile(file, typeof report === 'string' ? report + '\n' : report)

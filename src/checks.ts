@@ -541,6 +541,9 @@ export function legalLinks(links: Link[], pageUrl?: string): (Link & { kind: Leg
   return out
 }
 
+/** a link to an Impressum or privacy policy, by its text or address */
+export const isLegalLink = (l: Link): boolean => legalRank(l, 'impressum') < 3 || legalRank(l, 'datenschutz') < 3
+
 /** Impressum and Datenschutz each need a link on the page that opens without error; turned away, they are left open. */
 export function legal(scan: Scan): Result {
   const found = legalLinks(scan.links, scan.finalUrl)

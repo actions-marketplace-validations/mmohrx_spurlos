@@ -7,6 +7,7 @@ const en: Messages = {
   usage: langs => `spurlos <url> [<url> …] [--lang ${langs}] [--verbose] [--json | --html | --pdf | --sarif]
         [-o <file> …] [--baseline <file>] [--auth <user:password>]
         [--user-agent <string>] [--own <host> …] [--mobile] [--gpc]
+        [--pages <n>]
 spurlos mcp [--lang ${langs}] [--user-agent <string>]
 
 Opens the site like a new visitor who clicks nothing, and shows which
@@ -38,6 +39,8 @@ Several addresses are checked one after the other, with a report each.
                 Chrome on Android
   --gpc         open the site with Global Privacy Control (Sec-GPC: 1),
                 the signal against selling and sharing the data
+  --pages       check up to that many pages, 10 at most: the one given and
+                subpages it links to, with a report each
   --help        this help
 
 spurlos mcp starts an MCP server over stdio: it lets an AI assistant
@@ -80,12 +83,15 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
       : reason.startsWith(`${REFUSED} `) ? `The page turned the request away with status ${reason.slice(REFUSED.length + 1)}, often because of a bot check. Its error page says nothing about what visitors get. If it is your site, let spurlos through the bot check.`
       : reason
     }`,
+  invalidPages: (value, max) => `--pages needs a number from 1 to ${max}, not ${value}.`,
   authFormat: '--auth and SPURLOS_AUTH take user:password.',
   invalidOwn: value => `--own takes a host name like cdn.company.com, not ${value}.`,
   authOverHttp: 'The address is http://, the password goes to the server unencrypted.',
   cannotRead: (file, reason) => `${file} could not be read: ${reason}`,
   notBaseline: file => `${file} is not an output of spurlos --json.`,
   compared: (file, fresh, gone) => `compared with ${file}: ${fresh} new, ${gone} gone`,
+  subpageOf: (url, n) => `Subpage of ${url}: ${n ? `${plural(n, 'finding', 'findings')} more or worse than there` : 'no findings beyond those there'}`,
+  additional: 'additional',
   isNew: 'new',
   gone: 'gone',
   shotAlt: 'Screenshot of the page on the first visit',

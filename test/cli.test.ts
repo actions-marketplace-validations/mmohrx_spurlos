@@ -51,3 +51,10 @@ test('--own takes host names only', () => {
 test('--sarif is one format among the others', () => {
   expect(cli('shop.example', '--json', '--sarif')).toMatchObject({ status: 2, stderr: expect.stringContaining('--json, --html, --pdf und --sarif gehen nur einzeln.') })
 })
+
+test('--pages takes a number from 1 to 10', () => {
+  for (const value of ['0', '11', 'viele', '2.5', '']) {
+    expect(cli('shop.example', `--pages=${value}`)).toMatchObject({ status: 2, stderr: expect.stringContaining('--pages braucht eine Zahl von 1 bis 10') })
+  }
+  expect(cli('mcp', '--pages', '3')).toMatchObject({ status: 2, stderr: expect.stringContaining('nicht --pages') })
+})

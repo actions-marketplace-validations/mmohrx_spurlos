@@ -3,6 +3,7 @@
 ## Unreleased
 
 - spurlos now finds trackers cloaked by CNAME: a subdomain of the site, such as `metrics.company.com`, that DNS leads to the server of a known tracker, statistics service or tag manager. Before, it counted as the site's own; now it is a red third-party server, and the other checks (data passed on, fingerprinting, privacy policy, cookies, embedded files) take it for the tracker's too. For that, spurlos asks DNS about the subdomains the page itself uses. In `--json`, the chains are under `scan.cnames`, the target under `cname` of the server. With `--baseline`, such a server shows as new.
+- `--pages <n>` checks up to that many pages, 10 at most: the one given and subpages it links to, contact pages first, with a report each. The report of a subpage says at the top which findings it adds to those of the page given, such as a map only the contact page embeds; in `--json` they are under `subpage`.
 - New known services: INFOnline, Utiq, Eulerian, Piano Analytics (AT Internet), Piwik PRO, RedTrack, Wizaly and GoatCounter, and more servers for Adobe Analytics, Criteo, PostHog and Stape.
 - The browser is now Chromium 161 (Playwright 1.66.1), and the list of public suffixes is up to date (tldts 7.6.10).
 - The action, CI and the Docker image now use pnpm 12.31.0, which fixes a critical hole in pnpm (GHSA-jg5c-8mvg-5wph). The npm package was not affected.

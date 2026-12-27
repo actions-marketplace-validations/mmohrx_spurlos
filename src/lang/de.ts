@@ -10,6 +10,7 @@ const de = {
   usage: (langs: string) => `spurlos <url> [<url> …] [--lang ${langs}] [--verbose] [--json | --html | --pdf | --sarif]
         [-o <datei> …] [--baseline <datei>] [--auth <benutzer:passwort>]
         [--user-agent <kennung>] [--own <host> …] [--mobile] [--gpc]
+        [--pages <n>]
 spurlos mcp [--lang ${langs}] [--user-agent <kennung>]
 
 Ruft die Seite wie ein neuer Besucher auf, der nichts anklickt, und zeigt,
@@ -41,6 +42,8 @@ Mehrere Adressen prüft spurlos nacheinander, mit je einem Bericht.
                 Kennung von Chrome auf Android
   --gpc         mit Global Privacy Control aufrufen (Sec-GPC: 1), dem
                 Signal gegen Verkauf und Weitergabe der Daten
+  --pages       bis zu so viele Seiten prüfen, höchstens 10: die angegebene
+                und Unterseiten, auf die sie verlinkt, mit je einem Bericht
   --help        diese Hilfe
 
 spurlos mcp startet einen MCP-Server über stdio: Ein KI-Assistent kann
@@ -83,12 +86,15 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
       : reason.startsWith(`${REFUSED} `) ? `Die Seite hat den Aufruf mit Status ${reason.slice(REFUSED.length + 1)} abgewiesen, oft wegen eines Bot-Schutzes. Ihre Fehlerseite sagt nichts darüber, was Besucher bekommen. Ist es deine Seite, lass spurlos im Bot-Schutz zu.`
       : reason
     }`,
+  invalidPages: (value: string, max: number) => `--pages braucht eine Zahl von 1 bis ${max}, nicht ${value}.`,
   authFormat: '--auth und SPURLOS_AUTH brauchen benutzer:passwort.',
   invalidOwn: (value: string) => `--own braucht einen Hostnamen wie cdn.firma.de, nicht ${value}.`,
   authOverHttp: 'Die Adresse ist http://, das Passwort geht unverschlüsselt an den Server.',
   cannotRead: (file: string, reason: string) => `${file} ließ sich nicht lesen: ${reason}`,
   notBaseline: (file: string) => `${file} ist keine Ausgabe von spurlos --json.`,
   compared: (file: string, fresh: number, gone: number) => `verglichen mit ${file}: ${fresh} neu, ${gone} weg`,
+  subpageOf: (url: string, n: number) => `Unterseite von ${url}: ${n ? `${plural(n, 'Befund', 'Befunde')} mehr oder schwerer als dort` : 'keine Befunde über die dort hinaus'}`,
+  additional: 'zusätzlich',
   isNew: 'neu',
   gone: 'weg',
   shotAlt: 'Bildschirmfoto der Seite beim ersten Aufruf',

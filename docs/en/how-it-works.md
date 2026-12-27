@@ -41,6 +41,18 @@ spurlos example.com --gpc --baseline without-gpc.json
 
 What goes away with GPC, the second report lists under “gone”. What servers otherwise make of the signal, spurlos does not check; the legal notice, the privacy policy and the request over http go without GPC.
 
+## Checking subpages
+
+Much loads only on certain pages, such as the map on the contact page or a captcha next to a form. With `--pages`, spurlos checks more than the address given:
+
+```
+spurlos example.com --pages 5
+```
+
+That is up to five pages in all, the one given included; 10 are the most, per address. spurlos takes them from the links of the page given, not from those of its subpages: first contact pages, then one page of each section (`/shop/…`, `/blog/…`), then the others in their order on the page, and last the start page in other languages (`/en/`). It only follows links to the same server (scheme, host, port). It leaves out the legal notice and privacy policy, which it opens anyway, files such as PDFs, addresses with a query (`?…`), and links that by their words log out, buy or delete something. A subpage that redirects to another server or to a page already checked gets no report.
+
+spurlos checks the pages one after the other, each in a fresh browser, like a visitor who arrives right there. At the top, the report of a subpage says which findings it has that the page given has not, or has milder (“additional”); in `--json`, they are under `subpage` (`of` the address of the page given, `additional` each finding with `key` and `level`). The exit code counts every page. As the links of a page change, so may the pages picked; for comparing with `--baseline` in CI, it is steadier to name the addresses yourself. `spurlos mcp` does not have the option, as an assistant can check subpages by their address.
+
 ## Sites behind a login
 
 Internal sites and staging sites before launch often sit behind HTTP basic auth. Pass the credentials through the environment, so they stay out of the shell history and the process list:

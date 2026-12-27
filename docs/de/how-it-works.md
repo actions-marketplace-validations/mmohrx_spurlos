@@ -41,6 +41,18 @@ spurlos firma.de --gpc --baseline ohne-gpc.json
 
 Was mit GPC wegfällt, listet der zweite Bericht unter „weg“. Was sich Server sonst in dem Signal lesen, prüft spurlos nicht; Impressum, Datenschutzerklärung und die Anfrage über http gehen ohne GPC.
 
+## Unterseiten prüfen
+
+Vieles lädt nur auf bestimmten Seiten, etwa die Karte auf der Kontaktseite oder ein Captcha neben einem Formular. Mit `--pages` prüft spurlos mehr als die angegebene Adresse:
+
+```
+spurlos firma.de --pages 5
+```
+
+Das sind bis zu fünf Seiten insgesamt, die angegebene mitgezählt; höchstens gehen 10 je Adresse. spurlos nimmt sie aus den Links der angegebenen Seite, nicht aus denen ihrer Unterseiten: zuerst Kontaktseiten, dann aus jedem Bereich eine (`/shop/…`, `/blog/…`), dann die übrigen in der Reihenfolge auf der Seite, zuletzt die Startseite in anderen Sprachen (`/en/`). Es folgt nur Links auf denselben Server (Schema, Host, Port). Aus lässt es Impressum und Datenschutzerklärung, die es ohnehin öffnet, Dateien wie PDFs, Adressen mit Query (`?…`) und Links, die ihren Wörtern nach abmelden, kaufen oder löschen. Eine Unterseite, die auf einen anderen Server oder eine schon geprüfte Seite umleitet, bekommt keinen Bericht.
+
+spurlos prüft die Seiten nacheinander, jede in einem frischen Browser, wie ein Besucher, der direkt dort ankommt. Der Bericht einer Unterseite sagt oben, welche Befunde sie hat, die es auf der angegebenen Seite nicht oder nur milder gibt („zusätzlich“); in `--json` stehen sie unter `subpage` (`of` die Adresse der angegebenen Seite, `additional` je Befund mit `key` und `level`). Beim Exit-Code zählt jede Seite. Ändern sich die Links einer Seite, können sich auch die ausgewählten Seiten ändern; für den Vergleich mit `--baseline` in der CI nennst du die Adressen besser selbst. `spurlos mcp` hat die Option nicht, denn ein Assistent kann Unterseiten über ihre Adresse prüfen.
+
 ## Seiten hinter einer Anmeldung
 
 Interne Seiten und Staging-Seiten vor dem Livegang stecken oft hinter HTTP Basic Auth. Die Zugangsdaten gibst du am besten über die Umgebung mit, dann stehen sie nicht in der Shell-Historie und nicht in der Prozessliste:
