@@ -2,6 +2,15 @@ spurlos 0.9.0  https://shop.example/tracked.html
 beim Aufruf 15 Anfragen, 4 kB; davon 9 mit 1 kB an andere Domains
 7 Mängel · 6 Hinweise · 2 in Ordnung
 
+Was du tun kannst
+  1. Ein Formular über https senden lassen
+  2. Zustimmung erst melden, wenn jemand im Cookie-Banner zugestimmt hat
+  3. Erst nach der Zustimmung laden: Meta Pixel, Google Analytics und Google Tag
+     Manager (3 Server und 2 Cookies weniger)
+  4. Auf der Seite verlinken: Datenschutzerklärung
+  5. Den Link reparieren: Impressum
+     12 weitere Punkte stehen unten bei den Prüfungen.
+
 🔴 Fremde Server              9
   ├─ 🟡 app.usercentrics.eu – Usercentrics (1 Anfrage)
   ├─ 🔴 cdn.jsdelivr.net – jsDelivr (1 Anfrage)

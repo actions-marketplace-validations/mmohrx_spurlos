@@ -2,6 +2,15 @@ spurlos 0.9.0  https://shop.example/tracked.html
 15 requests on load, 4 kB; 9 of them with 1 kB to other domains
 7 problems · 6 notes · 2 fine
 
+What you can do
+  1. Make one form send over https
+  2. Report consent only once someone has agreed in the cookie banner
+  3. Load only after consent: Meta Pixel, Google Analytics, and Google Tag
+     Manager (3 servers and 2 cookies fewer)
+  4. Link from the page: Privacy policy
+  5. Repair the link: Legal notice (Impressum)
+     12 more points are below, with the checks.
+
 🔴 Third-party servers              9
   ├─ 🟡 app.usercentrics.eu – Usercentrics (1 request)
   ├─ 🔴 cdn.jsdelivr.net – jsDelivr (1 request)

@@ -1,10 +1,11 @@
 import {
-  abroad, bannerLevel, EMBEDDED, isTracker, certLevel, consentModeGranted, tcfGranted, tcfOpen, load, cookieLevel, leakLevel, accessLevel, fingerprintLevel, legalBlocked, SEVERITY, disclosureLevel, formLevel, httpLevel, hostLevel, key, legalLevel, numbered, resourceLevel, storageLevel, withoutQuery,
+  abroad, bannerLevel, isTracker, certLevel, consentModeGranted, tcfGranted, tcfOpen, load, cookieLevel, leakLevel, accessLevel, fingerprintLevel, legalBlocked, SEVERITY, disclosureLevel, formLevel, httpLevel, hostLevel, key, legalLevel, numbered, resourceLevel, storageLevel, withoutQuery,
   type Comparison, type Level, type OwnReason, type Result, type ThirdParty,
   type Finding,
 } from './checks.ts'
 import type { GpcDiff } from './gpc.ts'
 import type { Subpage } from './pages.ts'
+import { EMBEDS, steps, type Step } from './steps.ts'
 import { readFileSync } from 'node:fs'
 import { styleText } from 'node:util'
 import { MESSAGES, type Lang, type Messages } from './lang/index.ts'
@@ -34,9 +35,6 @@ const item = (key: string, level: Level, label: string, detail?: string): Item =
  * subpage: found by --pages on another page, and what it has beyond that one · gpc: what changes with GPC (--gpc-diff)
  */
 export type Report = { scan: Scan; results: Result[]; compare?: { file: string; comparison: Comparison; before: Result[] }; subpage?: Subpage; gpc?: GpcDiff }
-
-/** the categories of services.json whose embeds can wait for a click: a frame's, and a chat's widget */
-const EMBEDS = [...EMBEDDED, 'chat']
 
 /** an address without its query, marked where it had one: shown, not keyed */
 function short(url: string): string {
@@ -95,6 +93,34 @@ function subpageLines(t: Messages, subpage: Subpage | undefined, results: Result
   if (!subpage) return []
   const names = additionalNames(t, subpage, results, now)
   return [t.subpageOf(subpage.of, names.length), ...names.map(l => `${t.additional}: ${l}`)]
+}
+
+/** the most steps to name: a list for a start, not the whole report again */
+const STEPS = 5
+
+/** a step in words */
+function stepText(t: Messages, lang: Lang, s: Step): string {
+  const and = (list: string[]) => new Intl.ListFormat(lang).format(list)
+  // a list of four names in full rather than "and 1 more"
+  const names = (list: string[]) => and(list.length > 4 ? [...list.slice(0, 3), t.others(list.length - 3)] : list)
+  switch (s.what) {
+    case 'forms': case 'insecure': case 'cookies': case 'versions': case 'accessibility':
+      return t.steps[s.what](s.count)
+    case 'link': case 'reach':
+      return t.steps[s.what](and(s.pages.map(p => t.legalName[p])))
+    case 'trackers': case 'self-host': case 'embeds': case 'captcha': case 'review':
+      return t.steps[s.what](names(s.names), and((['servers', 'cookies', 'storage'] as const).filter(k => s.saved[k]).map(k => t.saved[k](s.saved[k]))))
+    case 'headers': case 'policy': case 'foreign-cookies':
+      return t.steps[s.what](names(s.names))
+    default:
+      return t.steps[s.what]
+  }
+}
+
+/** What to do first, and how much more there is. None on a subpage of --pages: most of it is what the page before says. */
+function todo(t: Messages, lang: Lang, { results, subpage }: Pick<Report, 'results' | 'subpage'>): { lines: { level: Level; text: string }[]; more: number } {
+  const all = subpage ? [] : steps(results)
+  return { lines: all.slice(0, STEPS).map(s => ({ level: s.level, text: stepText(t, lang, s) })), more: Math.max(0, all.length - STEPS) }
 }
 
 /** the providers with a seat outside the EU and the EEA, their country named in the report's language */
@@ -532,6 +558,16 @@ export function text(scan: Scan, results: Result[], lang: Lang, options: TextOpt
     return [head, ...tree, ...notes]
   }
 
+  const { lines, more } = todo(t, lang, { results, ...(subpage ? { subpage } : {}) })
+  const first = lines.length
+    ? [
+        style('bold', t.stepsTitle),
+        ...lines.flatMap(({ level, text }, i) => wrap(clean(text), width - 5).map((l, j) => (j ? `     ${l}` : `  ${style([level, 'bold'], `${i + 1}.`)} ${l}`))),
+        ...(more ? wrap(t.stepsMore(more), width - 5).map(l => `     ${style('dim', l)}`) : []),
+        '',
+      ]
+    : []
+
   const sorted = sections(t, results, now)
   const blocks = sorted.map(({ r, s }) => block(r, s))
   // single lines stay together, anything longer gets air around it
@@ -551,6 +587,7 @@ export function text(scan: Scan, results: Result[], lang: Lang, options: TextOpt
     ...[timingLine(t, lang, scan)].filter(l => l !== undefined).map(l => style('dim', l)),
     summary,
     '',
+    ...first,
     ...(subpage ? [...subpageLines(t, subpage, results, now).map(l => clean(l)), ''] : []),
     ...(gpc ? [...gpcLines(t, gpc, results, now).flatMap(l => wrap(clean(l), width)), ''] : []),
     ...body,
@@ -634,6 +671,9 @@ ul { margin: 0; padding: 0 14px 4px 40px; list-style: none }
 .shot figcaption { margin-top: 6px; color: var(--dim); font-size: 13px }
 .overview { margin: 0 0 28px; padding: 12px 14px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card) }
 .overview p { margin: 0 0 4px; overflow-wrap: anywhere } .overview ul { padding-left: 18px } .overview a { color: inherit }
+.steps { margin: 0 0 20px; padding: 12px 14px 10px; border: 1px solid var(--line); border-radius: 10px }
+.steps p { margin: 0 } .steps ol { margin: 4px 0 0; padding-left: 24px } .steps li::before { content: none } .steps li::marker { font-weight: 700 }
+.steps li.red::marker { color: var(--red) } .steps li.yellow::marker { color: var(--yellow) } .steps p.detail { padding-left: 24px; font-size: 13px }
 .report + .report { margin-top: 40px; padding-top: 28px; border-top: 2px solid var(--line) }
 li { position: relative; padding: 3px 0; overflow-wrap: anywhere }
 li::before { content: "●"; position: absolute; left: -18px }
@@ -641,7 +681,7 @@ li::before { content: "●"; position: absolute; left: -18px }
 .note { margin: 0; padding: 4px 14px 10px 40px; color: var(--dim); font-size: 14px }
 .warn { color: var(--yellow) }
 footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px }
-@media print { main { max-width: none; padding: 0 1px } .check, .shot { break-inside: avoid } .report + .report { break-before: page; border: 0 }
+@media print { main { max-width: none; padding: 0 1px } .shot, .steps, li, .note { break-inside: avoid } .head { break-after: avoid } .check { box-decoration-break: clone; -webkit-box-decoration-break: clone } .report + .report { break-before: page; border: 0 }
   summary.head::after, details[open] > summary.head::after { content: none } }
 `
 
@@ -691,6 +731,7 @@ export function htmlReports(reports: Report[], lang: Lang, options: Omit<HtmlOpt
       const notes = s.notes.map(n => `<p class="note">${escape(n)}</p>`).join('')
       return `<details class="check ${r.level}"${r.level === 'green' ? '' : ' open'}><summary class="head">${head}</summary>${list}${notes}</details>`
     }
+    const { lines, more } = todo(t, lang, { results, ...(subpage ? { subpage } : {}) })
     const sorted = sections(t, results, now)
     const meta = [
       ...(scan.finalUrl !== scan.url ? [t.openedAs(scan.url)] : []),
@@ -719,7 +760,11 @@ ${meta.map(m => `<p class="meta">${escape(m)}</p>`).join('\n')}
 ${first ? `<p class="brand">${logo('light')}${logo('dark')}${escape(VERSION)}</p>\n` : ''}</div>
 <p class="summary">${counts.map(([l, n]) => `<span class="badge ${l}">${escape(t.summary[l](n))}</span>`).join(' ')}</p>
 </header>
-${sorted.map(({ r, s }) => block(r, s)).join('\n')}
+${lines.length ? `<div class="steps">
+<p class="title">${escape(t.stepsTitle)}</p>
+<ol>${lines.map(l => `<li class="${l.level}">${escape(l.text)}</li>`).join('')}</ol>
+${more ? `<p class="detail">${escape(t.stepsMore(more))}</p>\n` : ''}</div>
+` : ''}${sorted.map(({ r, s }) => block(r, s)).join('\n')}
 ${scan.settled || scan.incomplete ? '' : `<p class="warn">${escape(t.unsettled)}</p>\n`}${shot}</section>`
   }
 

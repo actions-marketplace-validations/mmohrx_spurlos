@@ -2,9 +2,10 @@
 
 ## Unreleased
 
+- The report now starts with “What you can do”: at most five steps, the most important first, such as which services to load only after consent and how many servers and cookies go away with that. As text, HTML and PDF; `--json` and the reports of subpages (`--pages`) stay as they are.
 - 59 more services, among them Xandr, Magnite, The Trade Desk, Comscore, Chartbeat and Triple Whale, and more hosts and cookies of known ones. Cookies of Snowplow, Mapp, Adobe and others that were yellow as unknown are now red as trackers; those of bot protection and load balancers (AWS WAF, DataDome, F5, Azure) and of more cookie banners are green.
 - An accessibility statement is no longer confused with links that only mention something accessible, such as a hotel, a bathroom or a news story, which could also hide the real one.
-- The PDF no longer cuts off the right border of the boxes.
+- The PDF no longer cuts off the right border of the boxes, and a long check starts right away instead of leaving the rest of the page empty.
 
 ## 0.9.0 – 2026-12-27
 
