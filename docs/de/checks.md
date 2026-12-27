@@ -24,7 +24,13 @@ Nach dem Laden wartet spurlos, bis das Netz ruhig ist (höchstens 10 Sekunden), 
 
 Als Anfrage zählt auch eine WebSocket-Verbindung (`ws://`, `wss://`), etwa eines Chats: Ihr Server erfährt die IP-Adresse genauso. In `--json` steht sie unter den Anfragen mit `type: "websocket"`. Ebenso zählen die STUN- und TURN-Server einer WebRTC-Verbindung (`type: "webrtc"`, siehe Fingerprinting) und Server, zu denen die Seite mit `<link rel="preconnect">` oder im `Link`-Header vorab eine Verbindung aufbaut: Beim TLS-Handshake erfahren sie die IP-Adresse, auch wenn keine Anfrage folgt. Der Bericht nennt sie mit „nur preconnect“, `--json` mit `preconnect: true` und `requests: 0`. `dns-prefetch` zählt nicht, denn dabei fragt der Browser nur den DNS-Resolver.
 
-Subdomains zählen zur eigenen Seite (`cdn.firma.de` gehört zu `www.firma.de`), dabei gilt die Public Suffix List (`firma.co.uk`).
+Subdomains zählen zur eigenen Seite (`cdn.firma.de` gehört zu `www.firma.de`), dabei gilt die Public Suffix List (`firma.co.uk`). Eine Ausnahme sind Tracker, die sich per CNAME tarnen.
+
+## Per CNAME getarnte Tracker
+
+Eine Subdomain wie `metrics.firma.de` kann im DNS bloß ein anderer Name (CNAME) für den Server eines Trackers sein, etwa `firma.sc.omtrdc.net` von Adobe Analytics. Der Tracker erfährt dann die IP-Adresse wie jeder fremde Server und bekommt dazu die Cookies, die für die ganze Domain gelten, während Browser und viele Blocker ihn für einen Teil der Seite halten. spurlos fragt deshalb das DNS nach dem CNAME jeder Subdomain der Seite, die beim Aufruf angefragt oder per `preconnect` verbunden wurde, und folgt ihm bis zu acht Schritte weit. Steht in der Kette ein bekannter Tracker, eine Sitzungsaufzeichnung, ein Statistikdienst oder ein Tag Manager (Kategorien `tracking`, `session-replay`, `analytics`, `tag-manager`), zählt die Subdomain in allen Prüfungen als dessen fremder Server: rot bei „Fremde Server“, mit „getarnt per CNAME auf …“, auch wenn `--own` sie nennt. Ein Cookie, das nur für diese Subdomain gilt, ist das des Trackers. Nur in der Datenmenge zählt sie weiter zur eigenen Domain.
+
+Andere Dienste hinter einem CNAME, etwa ein CDN oder eine Shop-Plattform, sind Hosting und ändern nichts. Den Host der geprüften Seite selbst fragt spurlos nicht ab, denn sein CNAME ist ihr Hosting. Nicht zu erkennen ist ein Tracker, dessen Ziel spurlos nicht kennt, der per IP-Adresse (A-Eintrag) statt CNAME eingebunden ist oder über einen Proxy auf dem Server der Seite läuft. Antwortet das DNS nicht innerhalb von fünf Sekunden, zählt die Subdomain wie bisher zur Seite. In `--json` stehen alle gefundenen Ketten unter `scan.cnames`, bei `third-party` trägt der Server das Ziel unter `cname`.
 
 ## Datenschutzerklärung
 

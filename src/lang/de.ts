@@ -125,6 +125,9 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
   requests: (n: number) => plural(n, 'Anfrage', 'Anfragen'),
   afterMove: 'erst nach der ersten Bewegung',
   afterMoveNote: '„Erst nach der ersten Bewegung“ kam, als spurlos die Maus bewegte und scrollte, ohne zu klicken. Optimierungen wie WP Rocket halten Skripte bis dahin zurück; jeder echte Besucher löst sie aus, lange bevor er im Cookie-Banner etwas wählt.',
+  cname: (target: string) => `getarnt per CNAME auf ${target}`,
+  cnameNote:
+    '„Getarnt per CNAME“ heißt: Der Name gehört zur Domain der Seite, führt laut DNS aber zum Server des genannten Dienstes. Der erfährt die IP-Adresse wie jeder fremde Server und bekommt dazu die Cookies, die für die ganze Domain gelten. Browser und viele Blocker halten ihn für einen Teil der Seite.',
   preconnectOnly: 'nur preconnect, keine Anfrage',
   preconnectNote: 'Mit preconnect baut der Browser die Verbindung schon vorab auf; der Server erfährt die IP-Adresse dabei, auch wenn keine Anfrage folgt. Wird er nicht gebraucht, gehört der Hinweis weg.',
   thirdPartyHint: {

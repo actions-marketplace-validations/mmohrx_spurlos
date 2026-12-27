@@ -1,7 +1,8 @@
 import { X509Certificate } from 'node:crypto'
+import { Resolver } from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page, type Request as PlaywrightRequest, type Response as PlaywrightResponse } from 'playwright'
-import { carried, cookieIds, legalLinks, serviceOfHost, servicesNamed } from './checks.ts'
+import { carried, cookieIds, legalLinks, preconnects, serviceOfHost, servicesNamed, site } from './checks.ts'
 
 // src/ and dist/ both sit next to package.json
 export const VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
@@ -265,6 +266,12 @@ export type Scan = {
   certificate?: { validTo: number; issuer: string; names?: string[]; subject?: string }
   /** hosts the user named as the page's own with --own, subdomains included */
   own?: string[]
+  /**
+   * what DNS says the hosts of the page's own site stand for (CNAME), hop by hop: metrics.firma.de →
+   * firma.sc.omtrdc.net. Only hosts the page asked and that are another's name; without the page's own host, whose
+   * CNAME is its hosting. Missing where there are none, and in a scan of an older spurlos.
+   */
+  cnames?: Record<string, string[]>
   /** the server asked for the page over http://, to see whether it sends visitors on to https; missing when the page is http */
   http?: Visit
   links: Link[]
@@ -317,6 +324,9 @@ export type Scan = {
   screenshot?: string
 }
 
+/** the names a host is another name for; rejects where there is none, as node:dns does */
+export type ResolveCname = (host: string) => Promise<string[]>
+
 export type ScanOptions = {
   /** how long to wait for the network to go quiet after load, in ms */
   settleMs?: number
@@ -326,6 +336,8 @@ export type ScanOptions = {
   setup?: (context: BrowserContext) => Promise<void>
   /** hook for tests: the fetch used to ask the server about http:// */
   fetch?: typeof fetch
+  /** hook for tests: asks DNS for a host's CNAME */
+  resolveCname?: ResolveCname
   /** replaces the user agent of every request spurlos makes */
   userAgent?: string
   /** HTTP basic auth, sent only to the origin of the URL checked, and not with the http:// probe of an https page */
@@ -383,6 +395,37 @@ async function probeHttp(url: string, f: typeof fetch, userAgent: string): Promi
     const cause = e instanceof Error && e.cause instanceof Error ? `: ${e.cause.message}` : ''
     return { url, error: e instanceof Error ? e.message + cause : String(e) }
   }
+}
+
+/** the most asking DNS may hold up a scan, all hosts together, in ms; mostly it takes a few */
+const DNS_TIMEOUT_MS = 5000
+
+/**
+ * Follows the CNAMEs of hosts, for those that have one. Only names the browser has just resolved itself, so DNS learns
+ * nothing new and no server is asked. A resolver that does not answer leaves a host out: it then counts by its name.
+ */
+export async function cnamesOf(hosts: string[], resolve: ResolveCname = systemCname(), timeoutMs = DNS_TIMEOUT_MS): Promise<Record<string, string[]>> {
+  const found: Record<string, string[]> = {}
+  const follow = async (host: string) => {
+    let name = host
+    // a chain longer than that is broken, or a loop
+    for (let hop = 0; hop < 8; hop++) {
+      const next = (await resolve(name).catch(() => []))[0]?.toLowerCase().replace(/\.$/, '')
+      if (!next || next === host || found[host]?.includes(next)) return
+      ;(found[host] ??= []).push(next)
+      name = next
+    }
+  }
+  let timer: NodeJS.Timeout | undefined
+  await Promise.race([Promise.all(hosts.map(follow)), new Promise(r => (timer = setTimeout(r, timeoutMs)))])
+  clearTimeout(timer)
+  // a copy: a late answer changes nothing any more
+  return structuredClone(found)
+}
+
+function systemCname(): ResolveCname {
+  const resolver = new Resolver({ timeout: 2000, tries: 2 })
+  return host => resolver.resolveCname(host)
 }
 
 /**
@@ -639,16 +682,20 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
     if (generator) result.generator = generator
     if (robots) result.metaRobots = robots
     if (screenshot) result.screenshot = screenshot
-    // the http probe and the legal pages do not depend on each other: ask them all at once.
+    // DNS, the http probe and the legal pages do not depend on each other: ask them all at once.
     // http:// as the page was asked: some servers answer a bot there with the page and a browser with a redirect.
     // One page can be both Impressum and Datenschutz; open it once.
     // The privacy policy's text is read for the names of services, as the second browser shows it, without scripts.
     const found = legalLinks(links, finalUrl)
     const privacy = found.find(l => l.kind === 'datenschutz')?.href
-    const [http, ...legal] = await Promise.all([
+    const itself = [url, finalUrl].map(u => new URL(u).hostname)
+    const ownHosts = [...new Set([...requests.map(r => r.host), ...preconnects(result).map(u => new URL(u).hostname)])].filter(h => !itself.includes(h) && itself.some(i => site(i) === site(h)))
+    const [cnames, http, ...legal] = await Promise.all([
+      cnamesOf(ownHosts, options.resolveCname),
       finalUrl.startsWith('https:') ? probeHttp(finalUrl.replace(/^https:/, 'http:'), options.fetch ?? fetch, userAgent) : undefined,
       ...[...new Set(found.map(l => l.href))].map(u => visitor(u, u === privacy)),
     ])
+    if (Object.keys(cnames).length) result.cnames = cnames
     if (http) result.http = http
     result.legal = legal.filter(v => v !== undefined).map(({ text: _, ...v }) => v as Visit)
     // a few words are a page that loads its text by script, or no policy at all

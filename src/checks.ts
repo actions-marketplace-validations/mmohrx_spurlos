@@ -27,9 +27,10 @@ export type OwnReason = 'option' | 'certificate' | 'name' | 'platform'
 export type ConsentMode = { gcs: string; ads: 'granted' | 'denied'; analytics: 'granted' | 'denied' }
 /**
  * preconnect: no request went to it, the page only opened a connection ahead (<link rel="preconnect">, Link header) ·
- * afterMove: every request to it came only once spurlos moved the mouse and scrolled
+ * afterMove: every request to it came only once spurlos moved the mouse and scrolled ·
+ * cname: a subdomain of the page's own site that is only another name for this server of a known tracker
  */
-export type ThirdParty = { host: string; service: Service | undefined; requests: number; own?: OwnReason; preconnect?: true; afterMove?: true }
+export type ThirdParty = { host: string; service: Service | undefined; requests: number; own?: OwnReason; preconnect?: true; afterMove?: true; cname?: string }
 /**
  * missing: attributes the cookie should have – Secure on an https page, HttpOnly for a session cookie ·
  * own: set on another site's domain that seems to belong to the page · long: it lives longer than 13 months
@@ -230,6 +231,37 @@ export function ownership(scan: Scan): (host: string) => OwnReason | undefined {
   }
 }
 
+/** a tracker's server behind a name of the page's own site: whose it is, and the name DNS gives for it */
+export type Cloak = { service: Service; cname: string }
+
+/**
+ * Tells, for a host on the page's own site, whether DNS says it is only another name (CNAME) for the server of a known
+ * tracker, statistics service or tag manager: the visitor's IP goes there, whatever the name. Any other service behind
+ * a CNAME, such as a CDN or a shop platform, is hosting. A page that is that service itself is not cloaked.
+ */
+export function cloaking(scan: Scan): (host: string) => Cloak | undefined {
+  const own = ownSites(scan)
+  const itself = new Set([...own].map(serviceOfHost))
+  const found = new Map<string, Cloak>()
+  for (const [host, chain] of Object.entries(scan.cnames ?? {})) {
+    if (!own.has(site(host))) continue
+    for (const cname of list(chain)) {
+      const service = own.has(site(cname)) ? undefined : serviceOfHost(cname)
+      if (!service || itself.has(service) || !(isTracker(service) || service.category === 'analytics' || service.category === 'tag-manager')) continue
+      found.set(host, { service, cname })
+      break
+    }
+  }
+  return host => found.get(host)
+}
+
+/** Tells whether a host is another's than the page's: on another site, or on its own but a tracker's by CNAME. */
+function foreign(scan: Scan): (host: string) => boolean {
+  const own = ownSites(scan)
+  const cloak = cloaking(scan)
+  return host => !own.has(site(host)) || cloak(host) !== undefined
+}
+
 /**
  * Every request to another site hands the visitor's IP to someone else. A cookie banner has to load before anyone can
  * agree, and a captcha protects a form: yellow, as the site needs them, though they might be hosted or loaded later.
@@ -339,7 +371,7 @@ export function banner(scan: Scan): Banner | undefined {
 export const bannerLevel = (b: Banner): Level => (b.reject ? 'green' : 'yellow')
 
 /**
- * Every request to another site than the page's own counts. A host no name gives away may by the path asked for
+ * Every request to another site than the page's own counts, and to a tracker's server behind a name of its own. A host no name gives away may by the path asked for
  * (/matomo.php on an agency's server). selfHosted: known services the page runs on its own site, by their paths (a
  * Sentry or Matomo of its own); they change no light, as the IP stays with the site, but the reader learns of them.
  */
@@ -365,7 +397,8 @@ function hostService(host: string, paths: Set<Service | undefined> = new Set()):
 }
 
 function thirdPartyFound(scan: Scan): { hosts: ThirdParty[]; selfHosted: string[] } {
-  const own = ownSites(scan)
+  const isForeign = foreign(scan)
+  const cloak = cloaking(scan)
   const owner = ownership(scan)
   const counts = new Map<string, number>()
   // hosts with a request before the first move
@@ -375,7 +408,7 @@ function thirdPartyFound(scan: Scan): { hosts: ThirdParty[]; selfHosted: string[
   const selfHosted = new Set<string>()
   for (const r of scan.requests) {
     const service = serviceOfPath(r.url)
-    if (own.has(site(r.host))) {
+    if (!isForeign(r.host)) {
       // a cookie banner of its own is named as one already
       if (service && service.category !== 'consent') selfHosted.add(service.name)
       continue
@@ -388,12 +421,13 @@ function thirdPartyFound(scan: Scan): { hosts: ThirdParty[]; selfHosted: string[
   const ahead = new Set<string>()
   for (const url of preconnects(scan)) {
     const host = new URL(url).hostname
-    if (!own.has(site(host)) && !counts.has(host)) ahead.add(host)
+    if (isForeign(host) && !counts.has(host)) ahead.add(host)
   }
   const hosts = [...counts, ...[...ahead].map(h => [h, 0] as const)]
     .map(([host, requests]): ThirdParty => {
-      const reason = owner(host)
-      return { host, service: hostService(host, byPath.get(host)), requests, ...(reason ? { own: reason } : {}), ...(requests ? {} : { preconnect: true as const }), ...(requests && !early.has(host) ? { afterMove: true as const } : {}) }
+      const cloaked = cloak(host)
+      const reason = cloaked ? undefined : owner(host)
+      return { host, service: cloaked?.service ?? hostService(host, byPath.get(host)), requests, ...(cloaked ? { cname: cloaked.cname } : {}), ...(reason ? { own: reason } : {}), ...(requests ? {} : { preconnect: true as const }), ...(requests && !early.has(host) ? { afterMove: true as const } : {}) }
     })
     .sort((a, b) => a.host.localeCompare(b.host))
   return { hosts, selfHosted: [...selfHosted] }
@@ -455,9 +489,11 @@ export const accessLevel = (a: AccessFinding): Level =>
 export function cookies(scan: Scan, now = Date.now()): Result {
   const own = ownSites(scan)
   const owner = ownership(scan)
+  const cloak = cloaking(scan)
   const https = isHttps(scan)
   const found = scan.cookies.map((c): CookieFinding => {
-    const service = serviceOfCookie(c.name)
+    // a cookie only a cloaked tracker's host gets is the tracker's, whatever its name
+    const service = serviceOfCookie(c.name) ?? cloak(c.domain)?.service
     const missing: CookieFinding['missing'] = []
     if (https && !c.secure) missing.push('Secure')
     if (service?.httpOnly && !c.httpOnly) missing.push('HttpOnly')
@@ -690,7 +726,7 @@ export function indexing(scan: Scan): Result {
  * integrity="…", so that site may change it at will and the page runs whatever it sends.
  */
 export function resources(scan: Scan): Result {
-  const own = ownSites(scan)
+  const isForeign = foreign(scan)
   const https = isHttps(scan)
   const seen = new Set<string>()
   const findings: ResourceFinding[] = []
@@ -698,7 +734,7 @@ export function resources(scan: Scan): Result {
     const u = new URL(r.url)
     const problem =
       https && u.protocol === 'http:' ? 'insecure'
-      : (r.tag === 'script' || r.tag === 'stylesheet') && !r.integrity && !own.has(site(u.hostname)) ? 'no-integrity'
+      : (r.tag === 'script' || r.tag === 'stylesheet') && !r.integrity && isForeign(u.hostname) ? 'no-integrity'
       : undefined
     if (!problem || seen.has(`${problem} ${r.url}`)) continue
     seen.add(`${problem} ${r.url}`)
@@ -787,11 +823,12 @@ export const leakLevel = (l: Leak): Level => ((l.what === 'email' || l.what === 
 
 /** What requests to other sites carry of the visitor's, per server and kind; IDs per server and cookie. */
 export function leaks(scan: Scan): Result {
-  const own = ownSites(scan)
+  const isForeign = foreign(scan)
+  const cloak = cloaking(scan)
   const owner = ownership(scan)
   const found = new Map<string, Leak>()
   for (const r of list(scan.requests)) {
-    if (own.has(site(r.host))) continue
+    if (!isForeign(r.host)) continue
     for (const c of list(r.carries)) {
       const what = c === 'email' ? 'email' : c.startsWith('id:') ? 'id' : 'query'
       // id:<name>@<domain>: a cookie name may hold an @, a domain not
@@ -804,8 +841,9 @@ export function leaks(scan: Scan): Result {
         seen.requests++
         continue
       }
-      const reason = owner(r.host)
-      found.set(k, { host: r.host, what, ...(param !== undefined ? { param } : {}), ...(from !== undefined ? { from } : {}), requests: 1, service: serviceOfRequest(r.host, r.url), ...(reason ? { own: reason } : {}) })
+      const cloaked = cloak(r.host)
+      const reason = cloaked ? undefined : owner(r.host)
+      found.set(k, { host: r.host, what, ...(param !== undefined ? { param } : {}), ...(from !== undefined ? { from } : {}), requests: 1, service: cloaked?.service ?? serviceOfRequest(r.host, r.url), ...(reason ? { own: reason } : {}) })
     }
   }
   const findings = [...found.values()].sort((a, b) => a.host.localeCompare(b.host) || a.what.localeCompare(b.what))
@@ -814,7 +852,8 @@ export function leaks(scan: Scan): Result {
 
 /** Tells, for the address of a script, whose it is. */
 function callers(scan: Scan): (script: string) => Caller {
-  const own = ownSites(scan)
+  const isForeign = foreign(scan)
+  const cloak = cloaking(scan)
   const owner = ownership(scan)
   return script => {
     let host = ''
@@ -823,9 +862,10 @@ function callers(scan: Scan): (script: string) => Caller {
     } catch {
       // no address: the frame's own code
     }
-    const thirdParty = host !== '' && !own.has(site(host))
-    const reason = thirdParty ? owner(host) : undefined
-    const service = host ? serviceOfRequest(host, script) : undefined
+    const thirdParty = host !== '' && isForeign(host)
+    const cloaked = cloak(host)
+    const reason = thirdParty && !cloaked ? owner(host) : undefined
+    const service = cloaked?.service ?? (host ? serviceOfRequest(host, script) : undefined)
     return { host, thirdParty, service, ...(reason ? { own: reason } : {}) }
   }
 }

@@ -51,6 +51,36 @@ describe('fingerprinting', () => {
   })
 })
 
+describe('a tracker cloaked by CNAME', () => {
+  const cnames = { 'metrics.firma.de': ['firma.eu.example.net', 'firma.sc.omtrdc.net'], 'shop.firma.de': ['shops.myshopify.com'], 'img.firma.de': ['www.firma.de'] }
+  const scan: Scan = { ...base, cnames, own: ['firma.de'], requests: [{ ...req('metrics.firma.de'), carries: ['email'] }, req('shop.firma.de'), req('img.firma.de')] }
+
+  test('counts as a third-party server, red, whatever says it belongs to the page; other CNAMEs are hosting', () => {
+    const r = thirdParty(scan)
+    expect(r.hosts).toMatchObject([{ host: 'metrics.firma.de', service: { name: 'Adobe Analytics' }, cname: 'firma.sc.omtrdc.net', requests: 1 }])
+    expect(r.hosts[0]).not.toHaveProperty('own')
+    expect(findings(r)).toEqual([{ key: 'third-party metrics.firma.de', level: 'red' }])
+  })
+
+  test('the other checks take it for the tracker’s too', () => {
+    const script = 'https://metrics.firma.de/fp.js'
+    expect(leaks(scan)).toMatchObject({ level: 'red', findings: [{ host: 'metrics.firma.de', what: 'email', service: { name: 'Adobe Analytics' } }] })
+    expect(fingerprinting({ ...scan, fingerprinting: [{ api: 'canvas', script }] })).toMatchObject({ level: 'red', findings: [{ thirdParty: true }] })
+    expect(resources({ ...scan, resources: [{ tag: 'script', url: script, integrity: false }] })).toMatchObject({ findings: [{ problem: 'no-integrity' }] })
+    expect(policy({ ...scan, policy: { url: 'https://www.firma.de/datenschutz', named: [] } })).toMatchObject({ level: 'yellow', services: [{ name: 'Adobe Analytics', named: false }] })
+    const c = { name: 'xyz', expires: -1, secure: true, httpOnly: true, sameSite: 'Lax' as const }
+    expect(cookies({ ...scan, cookies: [{ ...c, domain: 'metrics.firma.de' }] }).level).toBe('red')
+    expect(cookies({ ...scan, cookies: [{ ...c, domain: 'firma.de' }] }).level).toBe('yellow')
+  })
+
+  test('is none on a page of that service itself, nor in a scan of an older spurlos', () => {
+    const at = 'https://www.etracker.com/'
+    expect(thirdParty({ ...base, url: at, finalUrl: at, cnames: { 'x.etracker.com': ['y.etracker.de'] }, requests: [req('x.etracker.com')] }).hosts).toEqual([])
+    const { cnames: _, ...old } = scan
+    expect(thirdParty(old).hosts).toEqual([])
+  })
+})
+
 describe('load', () => {
   test('counts requests and bytes, and those to other sites; a request without an answer adds no bytes', () => {
     const at = (host: string, bytes?: number) => ({ url: `https://${host}/x`, host, type: 'script', ...(bytes === undefined ? {} : { bytes }) })

@@ -112,12 +112,13 @@ function unkeyed(t: Messages, r: Result, now: number): Section {
       return {
         value: `${r.hosts.length}`,
         items: r.hosts.map((h): Item => {
-          const about = [h.service?.name, h.own ? t.ownBy[h.own] : undefined].filter(Boolean).join(', ') || undefined
+          const about = [h.service?.name, h.cname ? t.cname(h.cname) : undefined, h.own ? t.ownBy[h.own] : undefined].filter(Boolean).join(', ') || undefined
           const count = h.preconnect ? t.preconnectOnly : t.requests(h.requests) + (h.afterMove ? `, ${t.afterMove}` : '')
           return { ...item(key.host(h.host), hostLevel(h), h.host, about ? `${about} (${count})` : count), shared: true }
         }).concat(modeItems, bannerItems),
         notes: [
           t.thirdParty,
+          ...(r.hosts.some(h => h.cname) ? [t.cnameNote] : []),
           ...(r.platform && r.hosts.some(h => h.own === 'platform') ? [t.platformNote(r.platform)] : []),
           ...(r.hosts.some(h => h.own && h.own !== 'platform') ? [t.ownNote] : []),
           ...(r.hosts.some(h => h.preconnect) ? [t.preconnectNote] : []),

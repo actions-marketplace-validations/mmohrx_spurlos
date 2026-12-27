@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { hostLevel, runChecks, type Result } from '../src/checks.ts'
 import { text } from '../src/report.ts'
 import { MESSAGES } from '../src/lang/index.ts'
-import { BOT_AGENT, PHONE, REFUSED, scan, TIMED_OUT } from '../src/scan.ts'
+import { BOT_AGENT, cnamesOf, PHONE, REFUSED, scan, TIMED_OUT } from '../src/scan.ts'
 import { fetched, offline, redirects, seen, SITE, staysOnHttp } from './site.ts'
 
 const pick = <C extends Result['check']>(results: Result[], check: C) => {
@@ -49,6 +49,31 @@ describe('scan', { timeout: 30_000 }, () => {
     const long = text(s, results, 'de', { verbose: true })
     expect(long).toContain('Impressum: „Impressum“')
     expect(long).not.toContain('--verbose')
+  })
+
+  test('a tracker behind a subdomain of the page is found by its CNAME; the page’s own host is never asked, a CDN is hosting', async () => {
+    const asked: string[] = []
+    const names: Record<string, string> = { 'metrics.shop.example': 'shop.example.sc.omtrdc.net', 'cdn.shop.example': 'd111.cloudfront.net' }
+    const resolveCname = async (host: string) => {
+      asked.push(host)
+      const name = names[host]
+      if (!name) throw new Error('queryCname ENODATA')
+      return [name]
+    }
+    const s = await scan(`${SITE}/cloaked.html`, { setup: offline, fetch: redirects, resolveCname })
+    expect(asked).not.toContain('shop.example')
+    expect(s.cnames).toEqual({ 'metrics.shop.example': ['shop.example.sc.omtrdc.net'], 'cdn.shop.example': ['d111.cloudfront.net'] })
+    const r = pick(runChecks(s), 'third-party')
+    expect(r.level).toBe('red')
+    expect(r.hosts.map(h => [h.host, h.service?.name, h.cname, h.own])).toEqual([['metrics.shop.example', 'Adobe Analytics', 'shop.example.sc.omtrdc.net', undefined]])
+    expect(text(s, runChecks(s), 'de')).toContain('Adobe Analytics, getarnt per CNAME auf shop.example.sc.omtrdc.net (1 Anfrage)')
+    expect(text(s, runChecks(s), 'en')).toContain('Adobe Analytics, cloaked by CNAME to shop.example.sc.omtrdc.net (1 request)')
+  })
+
+  test('CNAMEs are followed hop by hop; a loop ends, and a resolver that never answers holds nothing up', async () => {
+    const names: Record<string, string> = { 'a.x.de': 'B.y.net.', 'b.y.net': 'c.z.net', 'l1.x.de': 'l2.x.de', 'l2.x.de': 'l1.x.de' }
+    const resolve = (host: string) => (host === 'stuck.x.de' ? new Promise<string[]>(() => {}) : names[host] ? Promise.resolve([names[host]]) : Promise.reject(new Error('ENODATA')))
+    expect(await cnamesOf(['a.x.de', 'l1.x.de', 'none.x.de', 'stuck.x.de'], resolve, 100)).toEqual({ 'a.x.de': ['b.y.net', 'c.z.net'], 'l1.x.de': ['l2.x.de'] })
   })
 
   test('links and forms inside shadow roots count', async () => {

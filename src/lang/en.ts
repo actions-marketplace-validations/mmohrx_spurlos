@@ -122,6 +122,9 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
   requests: n => plural(n, 'request', 'requests'),
   afterMove: 'only after the first move',
   afterMoveNote: '“Only after the first move” came when spurlos moved the mouse and scrolled, without clicking. Optimizers such as WP Rocket hold scripts back until then; every real visitor sets them off, long before choosing anything in the cookie banner.',
+  cname: target => `cloaked by CNAME to ${target}`,
+  cnameNote:
+    '“Cloaked by CNAME” means: the name belongs to the site’s domain, but DNS leads it to the server of the service named. That one learns the IP address like any third-party server, and also gets the cookies set for the whole domain. Browsers and many blockers take it for a part of the site.',
   preconnectOnly: 'only preconnect, no request',
   preconnectNote: 'With preconnect, the browser sets up the connection in advance; the server learns the IP address then, even if no request follows. If it is not needed, the hint should go.',
   thirdPartyHint: {

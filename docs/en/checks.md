@@ -24,7 +24,13 @@ After loading, spurlos waits until the network is quiet (at most 10 seconds), th
 
 A WebSocket connection (`ws://`, `wss://`), such as a chat's, counts as a request too: its server learns the IP address all the same. In `--json` it is among the requests with `type: "websocket"`. So do the STUN and TURN servers of a WebRTC connection (`type: "webrtc"`, see fingerprinting) and servers the page opens a connection to in advance with `<link rel="preconnect">` or in the `Link` header: they learn the IP address in the TLS handshake, even if no request follows. The report marks them “only preconnect”, `--json` with `preconnect: true` and `requests: 0`. `dns-prefetch` does not count, as the browser only asks the DNS resolver then.
 
-Subdomains count as the site itself (`cdn.company.com` belongs to `www.company.com`), following the Public Suffix List (`company.co.uk`).
+Subdomains count as the site itself (`cdn.company.com` belongs to `www.company.com`), following the Public Suffix List (`company.co.uk`). Trackers cloaked by CNAME are an exception.
+
+## Trackers cloaked by CNAME
+
+In DNS, a subdomain such as `metrics.company.com` may be just another name (CNAME) for a tracker's server, such as Adobe Analytics' `company.sc.omtrdc.net`. The tracker then learns the IP address like any third-party server, and also gets the cookies set for the whole domain, while browsers and many blockers take it for a part of the site. So spurlos asks DNS for the CNAME of every subdomain of the site that was requested or connected to by `preconnect` during the visit, and follows it for up to eight steps. If the chain holds a known tracker, session replay, statistics service or tag manager (categories `tracking`, `session-replay`, `analytics`, `tag-manager`), the subdomain counts as its third-party server in every check: red under “Third-party servers”, with “cloaked by CNAME to …”, even if `--own` names it. A cookie set for that subdomain alone is the tracker's. Only in the amount of data does it still count towards the site's own domain.
+
+Other services behind a CNAME, such as a CDN or a shop platform, are hosting and change nothing. spurlos does not ask for the host of the page checked itself, as its CNAME is the site's hosting. What it cannot tell is a tracker whose target it does not know, one set up by IP address (A record) instead of a CNAME, or one that runs through a proxy on the site's server. If DNS does not answer within five seconds, the subdomain counts as the site's, as before. In `--json`, all chains found are under `scan.cnames`, and under `third-party` the server carries the target as `cname`.
 
 ## Privacy policy text
 
