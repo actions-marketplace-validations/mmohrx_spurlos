@@ -148,7 +148,7 @@ Die Sprache richtet sich wie bei der CLI nach `--lang`, `SPURLOS_LANG` oder dem 
 npx spurlos https://staging.firma.de || echo "neue Spuren"
 ```
 
-Exit-Code `0` ohne roten Befund, `1` mit rotem Befund, `2`, wenn sich eine Seite nicht prüfen ließ oder nicht fertig lud oder der Aufruf falsch war. Alle Fälle, das JSON von `--json`, der Vergleich mit einer Baseline, die GitHub Action und GitHub Code Scanning mit `--sarif` stehen in [docs/de/ci.md](docs/de/ci.md).
+Exit-Code `0` ohne roten Befund, `1` mit rotem Befund, `2`, wenn sich eine Seite nicht prüfen ließ oder nicht fertig lud oder der Aufruf falsch war. Alle Fälle, das JSON von `--json`, der Vergleich mit einer Baseline, die GitHub Action, ein Workflow, der eine Seite beobachtet und bei Änderungen ein Issue öffnet, und GitHub Code Scanning mit `--sarif` stehen in [docs/de/ci.md](docs/de/ci.md).
 
 ## Bekannte Dienste ergänzen
 

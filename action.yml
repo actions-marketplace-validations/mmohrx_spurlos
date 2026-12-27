@@ -15,6 +15,10 @@ inputs:
     description: An earlier output of spurlos --json in the repository. With it only new red findings fail the step.
     required: false
     default: ""
+  watch:
+    description: A state file in the repository. With it the step tells what changed since the last run instead of failing on red findings, and updates the file; see docs/en/ci.md for the workflow. Not together with baseline.
+    required: false
+    default: ""
   lang:
     description: Language of the report, de or en. Without it, the same rules as on the command line apply.
     required: false
@@ -46,8 +50,17 @@ outputs:
   sarif:
     description: Path of the findings as SARIF, for github/codeql-action/upload-sarif.
     value: ${{ steps.run.outputs.sarif }}
+  changed:
+    description: With watch, true if something changed since the last run.
+    value: ${{ steps.run.outputs.changed }}
+  title:
+    description: With watch, the title for an issue about it.
+    value: ${{ steps.run.outputs.title }}
+  issue:
+    description: With watch, the path of the text for that issue, in Markdown.
+    value: ${{ steps.run.outputs.issue }}
   exit-code:
-    description: 0 without a red finding, 1 with one (with a baseline only new ones), 2 if a page could not be checked.
+    description: 0 without a red finding, 1 with one (with a baseline only new ones, with watch never), 2 if a page could not be checked.
     value: ${{ steps.run.outputs.exit-code }}
 
 runs:
@@ -72,24 +85,31 @@ runs:
       env:
         URLS: ${{ inputs.url }}
         BASELINE: ${{ inputs.baseline }}
+        WATCH: ${{ inputs.watch }}
         ARGS: ${{ inputs.args }}
         USER_AGENT: ${{ inputs.user-agent }}
         OWN: ${{ inputs.own }}
         SPURLOS_LANG: ${{ inputs.lang }}
         SPURLOS_AUTH: ${{ inputs.auth }}
         SPURLOS: ${{ github.action_path }}/src/cli.ts
+        WATCHER: ${{ github.action_path }}/scripts/watch.ts
       run: |
         out="$RUNNER_TEMP/spurlos"
         mkdir -p "$out"
         read -r -d '' -a urls <<< "$URLS" || true
         read -r -a extra <<< "$ARGS" || true
-        options=(-o "$out/report.json" -o "$out/report.html" -o "$out/report.txt" -o "$out/report.sarif")
+        if [ -n "$WATCH" ] && [ -n "$BASELINE" ]; then echo "::error::watch and baseline do not go together"; exit 2; fi
+        options=()
         if [ -n "$BASELINE" ]; then options+=(--baseline "$BASELINE"); fi
         if [ -n "$USER_AGENT" ]; then options+=(--user-agent "$USER_AGENT"); fi
         read -r -d '' -a own <<< "$OWN" || true
         for host in "${own[@]}"; do options+=(--own "$host"); done
         set +e
-        node "$SPURLOS" "${urls[@]}" "${options[@]}" "${extra[@]}"
+        if [ -n "$WATCH" ]; then
+          node "$WATCHER" "$WATCH" "$out" "${urls[@]}" "${options[@]}" "${extra[@]}"
+        else
+          node "$SPURLOS" "${urls[@]}" -o "$out/report.json" -o "$out/report.html" -o "$out/report.txt" -o "$out/report.sarif" "${options[@]}" "${extra[@]}"
+        fi
         code=$?
         set -e
         # in <pre>, escaped: the report quotes the page, and a ``` in it must not end a code block

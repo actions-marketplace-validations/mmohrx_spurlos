@@ -69,6 +69,14 @@ function goneLabels(t: Messages, compare: NonNullable<Report['compare']>, now: n
   return compare.comparison.gone.map(f => labels.get(f.key) ?? f.key)
 }
 
+/** what the report calls each finding, by its key; the servers of one service share one, and are all named */
+export function labels(results: Result[], lang: Lang): Map<string, string> {
+  const t = MESSAGES[lang]
+  const all = new Map<string, string[]>()
+  for (const i of results.flatMap(r => section(t, r, Date.now()).items.map(i => ({ ...i, check: t.title[r.check] })))) all.set(i.key, [...(all.get(i.key) ?? [`${i.check}: `]), i.label])
+  return new Map([...all].map(([key, [check, ...names]]) => [key, check + [...new Set(names)].join(', ')]))
+}
+
 /** what Global Privacy Control changes: how much, then what goes away and what is new, as the reports name it */
 function gpcLines(t: Messages, gpc: GpcDiff | undefined, results: Result[], now: number): string[] {
   if (!gpc) return []

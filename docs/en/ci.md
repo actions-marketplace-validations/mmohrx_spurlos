@@ -56,11 +56,68 @@ The action installs spurlos and Chromium from its own checkout, checks, and writ
 |---|---|
 | `url` | the address, or several, separated by spaces or new lines |
 | `baseline` | an earlier output of `--json` in the repository |
+| `watch` | the state file for watching a site, see below; not together with `baseline` |
 | `lang` | `de` or `en`; without it the same rules as on the command line apply, so English on GitHub's runners |
 | `auth` | `user:password` for HTTP basic auth, best from a secret: `${{ secrets.STAGING_AUTH }}` |
 | `own` | own servers on other domains as with `--own`, separated by spaces or new lines |
 | `user-agent` | your own user agent for every request |
 | `args` | further options, such as `--verbose`, `--mobile`, `--gpc` or `--pages 5`, split at spaces; no `--json`, `--html`, `--pdf` or `--sarif`, the files go by their extension |
+
+## Watch a site and hear only of changes
+
+This workflow checks once a week and opens an issue when something was added or went away, such as a new tracker after a plugin update. Copy it to `.github/workflows/spurlos.yml` and enter your addresses:
+
+```yaml
+name: spurlos
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # every Monday
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to commit the state file
+  issues: write     # to open the issue
+
+concurrency: spurlos
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: spurlos
+        uses: mmohrx/spurlos@main   # better pinned to a release: @vX.Y.Z
+        with:
+          url: |
+            https://www.company.com
+            https://www.company.com/contact
+          watch: spurlos-state.json
+          lang: en
+      - if: ${{ !cancelled() && steps.spurlos.outputs.changed == 'true' }}
+        run: gh issue create --title "$TITLE" --body-file "$ISSUE"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.spurlos.outputs.title }}
+          ISSUE: ${{ steps.spurlos.outputs.issue }}
+      - if: ${{ !cancelled() }}
+        run: |
+          [ -f spurlos-state.json ] || exit 0
+          git add spurlos-state.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update spurlos state"
+          git push
+```
+
+The first run only notes how things are, in `spurlos-state.json`. After that:
+
+- If a run finds a change, spurlos checks a second time right away. Only what both checks show is reported: pages with ads load something else on every visit.
+- The issue lists what is new or worse and what is gone, red and yellow findings alike. Then the state file is updated, so the same change is not reported again. Findings that only one of two checks saw are marked `sometimes` there, and are not reported as gone. The file has one line per finding: `git log -p spurlos-state.json` is the history of the site.
+- The step does not fail because of red findings, only with `2` if a page could not be checked in either of two attempts. An error page and one that did not finish loading count as not checked, and change nothing in the state.
+- With `--pages` in `args`, the findings of the subpages count for the address they were found on.
+
+Mind that in a public repository the issues and the state file are public too. If the branch is protected, the last step cannot push; then the issue would come again on every run. GitHub turns off scheduled workflows in public repositories after 60 days without activity in the repository; it sends a mail before, and one click turns them on again.
 
 ## GitHub code scanning
 

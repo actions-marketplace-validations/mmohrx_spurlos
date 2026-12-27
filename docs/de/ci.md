@@ -57,11 +57,68 @@ Die Action installiert spurlos und Chromium aus ihrem eigenen Stand, prüft und 
 |---|---|
 | `url` | die Adresse, oder mehrere, getrennt durch Leerzeichen oder Zeilenumbrüche |
 | `baseline` | eine frühere Ausgabe von `--json` im Repository |
+| `watch` | die Merkdatei zum Beobachten einer Seite, siehe unten; nicht zusammen mit `baseline` |
 | `lang` | `de` oder `en`; ohne Angabe gelten dieselben Regeln wie in der CLI, auf den Runnern von GitHub also Englisch |
 | `auth` | `benutzer:passwort` für HTTP Basic Auth, am besten aus einem Secret: `${{ secrets.STAGING_AUTH }}` |
 | `own` | eigene Server auf anderen Domains wie bei `--own`, getrennt durch Leerzeichen oder Zeilenumbrüche |
 | `user-agent` | eigene Browserkennung für alle Aufrufe |
 | `args` | weitere Optionen, etwa `--verbose`, `--mobile`, `--gpc` oder `--pages 5`, getrennt an Leerzeichen; ohne `--json`, `--html`, `--pdf` und `--sarif`, die Dateien gehen nach ihrer Endung |
+
+## Eine Seite beobachten und nur von Änderungen hören
+
+Dieser Workflow prüft einmal in der Woche und öffnet ein Issue, wenn etwas dazukam oder wegfiel, etwa ein neuer Tracker nach einem Plugin-Update. Kopier ihn nach `.github/workflows/spurlos.yml` und trag deine Adressen ein:
+
+```yaml
+name: spurlos
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # jeden Montag
+  workflow_dispatch:
+
+permissions:
+  contents: write   # für die Merkdatei
+  issues: write     # für das Issue
+
+concurrency: spurlos
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: spurlos
+        uses: mmohrx/spurlos@main   # besser auf ein Release festgelegt: @vX.Y.Z
+        with:
+          url: |
+            https://www.firma.de
+            https://www.firma.de/kontakt
+          watch: spurlos-state.json
+          lang: de
+      - if: ${{ !cancelled() && steps.spurlos.outputs.changed == 'true' }}
+        run: gh issue create --title "$TITLE" --body-file "$ISSUE"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.spurlos.outputs.title }}
+          ISSUE: ${{ steps.spurlos.outputs.issue }}
+      - if: ${{ !cancelled() }}
+        run: |
+          [ -f spurlos-state.json ] || exit 0
+          git add spurlos-state.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update spurlos state"
+          git push
+```
+
+Der erste Lauf merkt sich nur den Stand, in `spurlos-state.json`. Danach gilt:
+
+- Findet ein Lauf eine Änderung, prüft spurlos gleich ein zweites Mal. Gemeldet wird nur, was beide Prüfungen zeigen: Seiten mit Werbung laden bei jedem Aufruf etwas anderes.
+- Das Issue nennt, was neu oder schlechter und was weg ist, rote wie gelbe Befunde. Danach wird die Merkdatei erneuert, dieselbe Änderung kommt also nicht noch einmal. Befunde, die nur eine von zwei Prüfungen sah, sind dort mit `sometimes` markiert und werden nicht als weg gemeldet. Die Datei hat eine Zeile je Befund: `git log -p spurlos-state.json` ist der Verlauf der Seite.
+- Der Schritt schlägt nicht wegen roter Befunde fehl, nur mit `2`, wenn sich eine Seite in keinem von zwei Versuchen prüfen ließ. Eine Fehlerseite und eine, die nicht fertig lud, zählen als nicht geprüft und ändern nichts am gemerkten Stand.
+- Mit `--pages` in `args` zählen die Befunde der Unterseiten zu der Adresse, auf der sie gefunden wurden.
+
+Bedenke: In einem öffentlichen Repository sind auch die Issues und die Merkdatei öffentlich. Ist der Branch geschützt, kann der letzte Schritt nicht pushen; dann käme das Issue bei jedem Lauf wieder. In öffentlichen Repositorys schaltet GitHub geplante Workflows nach 60 Tagen ohne Aktivität im Repository ab; vorher kommt eine Mail, und ein Klick schaltet sie wieder ein.
 
 ## GitHub Code Scanning
 
