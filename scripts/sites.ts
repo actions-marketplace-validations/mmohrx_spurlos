@@ -25,7 +25,12 @@ const LIST = fileURLToPath(new URL('./sites.txt', import.meta.url))
 const LOCAL = fileURLToPath(new URL('./sites.local.txt', import.meta.url))
 const TIMEOUT = 180_000
 const LIGHT = { red: '🔴', yellow: '🟡', green: '🟢' } as const
-const ORDER = ['third-party', 'cookies', 'legal', 'https', 'headers', 'resources', 'forms', 'disclosure'] as const
+// every check, in the order shown: as a Record, so that pnpm typecheck reports one that is missing
+const CHECKS: Record<Result['check'], true> = {
+  'third-party': true, cookies: true, leaks: true, fingerprinting: true, access: true, legal: true, policy: true, https: true,
+  headers: true, resources: true, forms: true, disclosure: true, indexing: true, mobile: true, accessibility: true,
+}
+const ORDER = Object.keys(CHECKS) as Result['check'][]
 
 type Run = { site: string; file: string; code: number; error?: string; results?: Result[] }
 
