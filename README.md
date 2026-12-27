@@ -146,7 +146,7 @@ As with the CLI, the language follows `--lang`, `SPURLOS_LANG` or the system, an
 npx spurlos https://staging.company.com --lang en || echo "new traces"
 ```
 
-Exit code `0` without a red finding, `1` with one, `2` if a page could not be checked or the call was wrong. All cases, the JSON of `--json`, comparing with a baseline, the GitHub Action and GitHub code scanning with `--sarif` are in [docs/en/ci.md](docs/en/ci.md).
+Exit code `0` without a red finding, `1` with one, `2` if a page could not be checked or did not finish loading, or the call was wrong. All cases, the JSON of `--json`, comparing with a baseline, the GitHub Action and GitHub code scanning with `--sarif` are in [docs/en/ci.md](docs/en/ci.md).
 
 ## Adding known services
 

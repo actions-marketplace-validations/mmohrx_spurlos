@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A page that answers but does not finish loading within 30 seconds, as on a server that throttles, now gets a report of what came until then. The report says at the top that it is incomplete, `--json` has `scan.incomplete`, and the exit code stays `2`. Before, there was no report at all.
+
 ## 0.8.0 – 2026-12-27
 
 - `--gpc-diff` opens the site twice without and twice with Global Privacy Control, and says at the top of the report which findings on tracking go away with the signal, how many stay and what is new. In `--json` they are under `gpc`.

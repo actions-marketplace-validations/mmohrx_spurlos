@@ -537,6 +537,7 @@ export function text(scan: Scan, results: Result[], lang: Lang, options: TextOpt
     `${style('bold', 'spurlos')} ${style('dim', VERSION)}  ${style('cyan', clean(scan.finalUrl))}`,
     ...(scan.finalUrl !== scan.url ? [style('dim', t.openedAs(clean(scan.url)))] : []),
     ...(scan.status ? wrap(t.errorPage(scan.status), width).map(l => style('yellow', l)) : []),
+    ...(scan.incomplete ? wrap(t.incomplete, width).map(l => style('yellow', l)) : []),
     ...(scan.mobile ? [style('dim', t.asPhone)] : []),
     ...(scan.gpc ? [style('dim', t.withGpc)] : []),
     ...(compare ? [style('dim', clean(t.compared(compare.file, compare.comparison.fresh.length, compare.comparison.gone.length)))] : []),
@@ -548,7 +549,7 @@ export function text(scan: Scan, results: Result[], lang: Lang, options: TextOpt
     ...(gpc ? [...gpcLines(t, gpc, results, now).flatMap(l => wrap(clean(l), width)), ''] : []),
     ...body,
     ...(compare?.comparison.gone.length ? [...goneLabels(t, compare, now).map(l => style('dim', `${t.gone}: ${clean(l)}`)), ''] : []),
-    ...(scan.settled ? [] : [...wrap(t.unsettled, width).map(l => style('yellow', l)), '']),
+    ...(scan.settled || scan.incomplete ? [] : [...wrap(t.unsettled, width).map(l => style('yellow', l)), '']),
     ...(hidden ? [style('dim', t.verbose)] : []),
     ...wrap(t.disclaimer, width).map(l => style('dim', l)),
   ].join('\n')
@@ -645,6 +646,7 @@ export function htmlReports(reports: Report[], lang: Lang, options: Omit<HtmlOpt
     const meta = [
       ...(scan.finalUrl !== scan.url ? [t.openedAs(scan.url)] : []),
       ...(scan.status ? [t.errorPage(scan.status)] : []),
+      ...(scan.incomplete ? [t.incomplete] : []),
       ...(scan.mobile ? [t.asPhone] : []),
       ...(scan.gpc ? [t.withGpc] : []),
       t.checkedAt(date),
@@ -669,7 +671,7 @@ ${first ? `<p class="brand">${logo('light')}${logo('dark')}${escape(VERSION)}</p
 <p class="summary">${counts.map(([l, n]) => `<span class="badge ${l}">${escape(t.summary[l](n))}</span>`).join(' ')}</p>
 </header>
 ${sorted.map(({ r, s }) => block(r, s)).join('\n')}
-${scan.settled ? '' : `<p class="warn">${escape(t.unsettled)}</p>\n`}${shot}</section>`
+${scan.settled || scan.incomplete ? '' : `<p class="warn">${escape(t.unsettled)}</p>\n`}${shot}</section>`
   }
 
   // the screenshots are inline images: the CSP allows them, and nothing else, only where there is one

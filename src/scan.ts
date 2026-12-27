@@ -249,6 +249,9 @@ export const TIMED_OUT = 'scan timed out'
 /** the most a scan may take, the legal pages included; one that loads normally ends long before */
 export const SCAN_TIMEOUT_MS = 120_000
 
+/** the most a page may take to answer and load; what has come by then is checked, and the Scan says so */
+export const LOAD_TIMEOUT_MS = 30_000
+
 /** Where a URL ended up when opened on its own: status and final URL, or why it could not be opened. */
 export type Visit = { url: string; status: number; finalUrl: string } | { url: string; error: string }
 
@@ -257,6 +260,8 @@ export type Scan = {
   finalUrl: string
   /** false when the page still had requests running when we stopped waiting */
   settled: boolean
+  /** the page answered, but did not finish loading in time: what came until then is checked, and much may be missing */
+  incomplete?: true
   requests: Request[]
   cookies: Cookie[]
   storage: StorageEntry[]
@@ -362,6 +367,8 @@ export type ScanOptions = {
   mobile?: boolean
   /** say no to selling and sharing, as a browser with Global Privacy Control does: Sec-GPC: 1, navigator.globalPrivacyControl */
   gpc?: boolean
+  /** how long the page may take to answer and load, in ms: LOAD_TIMEOUT_MS unless a test is in a hurry */
+  loadMs?: number
   /** told what the scan does now, for a progress line in the terminal */
   onStep?: (step: Step) => void
 }
@@ -542,16 +549,20 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
       () => undefined,
     )
     options.onStep?.('load')
-    const response = await page.goto(url, { waitUntil: 'load' })
+    const loadMs = options.loadMs ?? LOAD_TIMEOUT_MS
+    const asked = Date.now()
+    const response = await page.goto(url, { waitUntil: 'commit', timeout: loadMs })
     if (!response) throw new Error(NO_RESPONSE)
     // the login page is not the site: say so instead of checking it
     // rejected only where the login was sent: a redirect to another origin gets none
     if (response.status() === 401) throw new Error(options.auth && new URL(page.url()).origin === new URL(url).origin ? AUTH_REJECTED : AUTH_REQUIRED)
     // a bot check's page is not the site either: what it loads and lacks says nothing about what visitors get
     if (response.status() === 403 || response.status() === 429) throw new Error(`${REFUSED} ${response.status()}`)
-    const settled = await page
+    // a server that throttles or a file that hangs may hold the load event back for good: no reason to say nothing
+    const loaded = await page.waitForLoadState('load', { timeout: Math.max(1, loadMs - (Date.now() - asked)) }).then(() => true, () => false)
+    const settled = loaded && (await page
       .waitForLoadState('networkidle', { timeout: options.settleMs ?? 10_000 })
-      .then(() => true, () => false)
+      .then(() => true, () => false))
 
     // what a visitor sees first, cookie banner included; a page that cannot be pictured still gets its report
     const screenshot = options.screenshot ? await page.screenshot({ type: 'jpeg', quality: 70 }).then(b => b.toString('base64'), () => undefined) : undefined
@@ -560,7 +571,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
     // then, trackers among them: spurlos does the same, clicks nothing, and marks what comes only now.
     const cookieKey = (c: { name: string; domain: string }) => `${c.name} ${c.domain}`
     const early = new Set((await context.cookies()).map(cookieKey))
-    const timing = await page
+    const timing = !loaded ? undefined : await page
       .evaluate(() => {
         const paint = performance.getEntriesByName('first-contentful-paint')[0]?.startTime
         const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
@@ -690,6 +701,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
       banner,
     }
     if (response.status() >= 400) result.status = response.status()
+    if (!loaded) result.incomplete = true
     if (tls?.validTo) result.certificate = { validTo: tls.validTo, issuer: tls.issuer ?? '', ...names }
     if (options.own?.length) result.own = options.own
     if (mobile) result.mobile = true

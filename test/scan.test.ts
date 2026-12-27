@@ -1,7 +1,7 @@
 import type { BrowserContext } from 'playwright'
 import { describe, expect, test } from 'vitest'
 import { findings, hostLevel, runChecks, type Result } from '../src/checks.ts'
-import { text } from '../src/report.ts'
+import { html, text } from '../src/report.ts'
 import { MESSAGES } from '../src/lang/index.ts'
 import { BOT_AGENT, cnamesOf, PHONE, REFUSED, scan, TIMED_OUT } from '../src/scan.ts'
 import { fetched, offline, redirects, seen, SITE, staysOnHttp } from './site.ts'
@@ -186,6 +186,25 @@ describe('scan', { timeout: 30_000 }, () => {
   test('a page that blocks its own renderer ends the scan at the deadline instead of holding it for good', async () => {
     await expect(scan(`${SITE}/hang.html`, { setup: offline, fetch: redirects, timeoutMs: 5000 })).rejects.toThrow(TIMED_OUT)
     expect(MESSAGES.de.failed('https://shop.example/hang.html', TIMED_OUT)).toContain('länger als 2 Minuten')
+  })
+
+  test('a page that answers but never finishes loading still gets a report, which says it is incomplete', async () => {
+    const setup = async (context: BrowserContext) => {
+      await only('<script src="https://www.google-analytics.com/analytics.js"></script><img src="/haengt.png">')(context)
+      // a server that throttles: the image never comes
+      await context.route('**/haengt.png', () => {})
+    }
+    const s = await scan(`${SITE}/`, { setup, fetch: redirects, loadMs: 2000 })
+    expect(s).toMatchObject({ incomplete: true, settled: false })
+    expect(s.timing).toBeUndefined()
+    const results = runChecks(s)
+    expect(pick(results, 'third-party')).toMatchObject({ level: 'red', hosts: [{ host: 'www.google-analytics.com' }] })
+    expect(text(s, results, 'de')).toContain('nicht fertig geladen')
+    expect(text(s, results, 'de')).not.toContain('Die Seite lud noch nach')
+    expect(html(s, results, 'en')).toContain('had not finished loading after 30 seconds')
+    // one that never answers has nothing to report
+    const silent = async (context: BrowserContext) => void (await context.route('**/*', () => {}))
+    await expect(scan(`${SITE}/`, { setup: silent, fetch: redirects, loadMs: 1000 })).rejects.toThrow('page.goto: Timeout 1000ms exceeded')
   })
 
   test('a page that takes window.localStorage away is still checked', async () => {

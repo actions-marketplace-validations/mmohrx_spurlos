@@ -1,7 +1,7 @@
 import type { PagesNote } from '../pages.ts'
 import type { AccessApi, FingerprintApi, Step } from '../scan.ts'
 import type { AccessibilityProblem, FormFinding, Leak, MobileProblem, HttpRedirect, LegalKind, Level, OwnReason, ResourceFinding, Result } from '../checks.ts'
-import { AUTH_REJECTED, AUTH_REQUIRED, browserMissing, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
+import { AUTH_REJECTED, AUTH_REQUIRED, browserMissing, LOAD_TIMEOUT_MS, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
 import { plural } from './plural.ts'
 
 // The reference language: its shape is the type every other language has to fill (Messages below).
@@ -63,6 +63,8 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
   disclaimer: 'Technische Vorprüfung – keine Rechtsberatung und keine Aussage darüber, ob die Seite DSGVO-konform ist.',
   openedAs: (url: string) => `aufgerufen als ${url}`,
   errorPage: (status: number) => `Achtung: Die Seite antwortet mit Status ${status}. Geprüft ist ihre Fehlerseite, nicht das, was dort stehen soll.`,
+  incomplete: `Achtung: Die Seite war nach ${LOAD_TIMEOUT_MS / 1000} Sekunden nicht fertig geladen. Geprüft ist nur, was bis dahin kam: Server, Cookies und andere Befunde können fehlen, auch bei grünen Prüfungen.`,
+  incompleteScan: (url: string) => `${url} lud nicht fertig, der Bericht ist unvollständig.`,
   asPhone: 'als Smartphone aufgerufen (--mobile)',
   withGpc: 'mit Global Privacy Control aufgerufen (--gpc)',
   unknownLang: (from: string, value: string, langs: string) => `${from} kennt nur ${langs}, nicht ${value}.`,

@@ -140,3 +140,29 @@ test('--gpc-diff opens the page twice without and twice with the signal, and say
     server.close()
   }
 })
+
+test('a page that never finishes loading gives a report and exit code 2', { timeout: 90_000 }, async () => {
+  let opened = 0
+  const server = createServer((req, res) => {
+    if (req.url === '/haengt.png') return
+    if (req.url === '/' && req.headers['user-agent']?.includes('Mozilla')) opened++
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>x</title><img src="/haengt.png">')
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+  try {
+    // takes the full time a page may load
+    const r = await new Promise<{ code: unknown; stdout: string; stderr: string }>(done =>
+      execFile(process.execPath, ['src/cli.ts', url, '--json', '--gpc-diff'], { env: { ...process.env, SPURLOS_LANG: 'de', SPURLOS_AUTH: '' } }, (e, stdout, stderr) => done({ code: e?.code ?? 0, stdout, stderr })),
+    )
+    expect(r).toMatchObject({ code: 2, stderr: expect.stringContaining(`${url} lud nicht fertig, der Bericht ist unvollständig.`) })
+    const json = JSON.parse(r.stdout)
+    expect(json.scan.incomplete).toBe(true)
+    // nothing to compare with, so the page is not opened three more times
+    expect(json.gpc).toBeUndefined()
+    expect(opened).toBe(1)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

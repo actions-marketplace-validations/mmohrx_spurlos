@@ -88,8 +88,9 @@ async function all(dir: string): Promise<Run[]> {
 function before(site: string): { results: Result[] | null; run: string } | undefined {
   for (const run of previous) {
     const path = join(ROOT, run, fileOf(site))
-    if (existsSync(path)) return { results: JSON.parse(readFileSync(path, 'utf8')).results, run }
+    // the error first: a page that did not finish loading leaves an incomplete report next to it
     if (existsSync(path.replace(/\.json$/, '.error'))) return { results: null, run }
+    if (existsSync(path)) return { results: JSON.parse(readFileSync(path, 'utf8')).results, run }
   }
   return undefined
 }

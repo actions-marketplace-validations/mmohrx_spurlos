@@ -243,6 +243,7 @@ async function check(args: string[]) {
         if (v.status === 'rejected') throw v.reason
         // an error page has no trackers: nothing GPC did
         if (v.value.status !== first.status) throw new Error(say.errorPage(v.value.status ?? first.status ?? 0))
+        if (v.value.incomplete) throw new Error(say.incompleteScan(url))
         return runChecks(v.value)
       })
       return gpcDiff([results, again!], [gpc!, gpcAgain!])
@@ -268,7 +269,12 @@ async function check(args: string[]) {
       // on stderr, so it neither ends up in --json nor gets lost
       if (warnsNoSandbox(s) && !warned) console.error(`spurlos: ${say.noSandbox}`)
       warned = true
-      const gpc = values['gpc-diff'] ? await withGpc(url, label, options, s, results) : undefined
+      // a report, but none to rely on: green may only mean that nothing came
+      if (s.incomplete) {
+        console.error(clean(`spurlos: ${say.incompleteScan(url)}`))
+        failed = true
+      }
+      const gpc = values['gpc-diff'] && !s.incomplete ? await withGpc(url, label, options, s, results) : undefined
       return { scan: s, results, ...(gpc ? { gpc } : {}), ...(before && baselineFile ? { compare: { file: baselineFile, comparison: compare(results, before), before } } : {}) }
     } catch (e) {
       const why = firstLine(e)

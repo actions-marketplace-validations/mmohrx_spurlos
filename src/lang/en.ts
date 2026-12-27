@@ -1,4 +1,4 @@
-import { AUTH_REJECTED, AUTH_REQUIRED, browserMissing, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
+import { AUTH_REJECTED, AUTH_REQUIRED, browserMissing, LOAD_TIMEOUT_MS, NO_RESPONSE, REFUSED, SCAN_TIMEOUT_MS, TIMED_OUT } from '../scan.ts'
 import type { Messages } from './de.ts'
 import { plural } from './plural.ts'
 
@@ -59,6 +59,8 @@ Does spurlos help you? https://ko-fi.com/mmohrx`,
   disclaimer: 'Technical pre-check – not legal advice, and no statement on whether the site complies with the GDPR.',
   openedAs: url => `opened as ${url}`,
   errorPage: status => `Note: the page answers with status ${status}. What was checked is its error page, not what should be there.`,
+  incomplete: `Note: the page had not finished loading after ${LOAD_TIMEOUT_MS / 1000} seconds. Only what came until then was checked: servers, cookies and other findings may be missing, in green checks too.`,
+  incompleteScan: url => `${url} did not finish loading, the report is incomplete.`,
   asPhone: 'opened as a phone (--mobile)',
   withGpc: 'opened with Global Privacy Control (--gpc)',
   unknownLang: (from, value, langs) => `${from} only knows ${langs}, not ${value}.`,
