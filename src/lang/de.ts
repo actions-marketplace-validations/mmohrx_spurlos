@@ -92,6 +92,7 @@ Hilft dir spurlos? https://ko-fi.com/mmohrx`,
       : reason === TIMED_OUT ? `Die Prüfung dauerte länger als ${SCAN_TIMEOUT_MS / 60_000} Minuten und wurde abgebrochen. Oft blockiert die Seite dann ihre eigene Darstellung, etwa mit einem Skript, das nicht endet.`
       : /^page\.goto: Timeout \d+ms exceeded/.test(reason) ? `keine Antwort nach ${Number(/(\d+)ms/.exec(reason)?.[1]) / 1000} Sekunden`
       : /net::ERR_SSL_VERSION_OR_CIPHER_MISMATCH/.test(reason) ? 'Der Server bietet keine TLS-Version und Verschlüsselung an, die aktuelle Browser annehmen, oft nur das veraltete TLS 1.0 oder 1.1. Besucher bekommen eine Fehlerseite.'
+      : /net::ERR_SSL_/.test(reason) ? `Der Server bricht die verschlüsselte Verbindung ab (${/ERR_SSL_\w+/.exec(reason)?.[0]}). Besucher bekommen eine Fehlerseite.`
       : /net::ERR_CERT_/.test(reason) ? `Das Zertifikat ist ungültig (${/ERR_CERT_\w+/.exec(reason)?.[0]}). Browser zeigen Besuchern eine Warnung statt der Seite.`
       : reason.startsWith(`${REFUSED} `) ? `Die Seite hat den Aufruf mit Status ${reason.slice(REFUSED.length + 1)} abgewiesen, oft wegen eines Bot-Schutzes. Ihre Fehlerseite sagt nichts darüber, was Besucher bekommen. Ist es deine Seite, lass spurlos im Bot-Schutz zu.`
       : reason

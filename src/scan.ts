@@ -417,7 +417,8 @@ const MAX_CNAME_HOSTS = 200
 /**
  * Follows the CNAMEs of hosts, for those that have one. Only names the page itself uses, so no server is asked but DNS.
  * unknown: the hosts it could not tell of, as DNS failed, did not answer in time or there were too many; that a host has
- * no CNAME (ENODATA) or does not exist (ENOTFOUND) is an answer.
+ * no CNAME (ENODATA) or does not exist (ENOTFOUND) is an answer. So is an error once the chain has left the host's own
+ * site: whose server it is shows by then, and some CDNs (bunny.net) answer the question for a CNAME with SERVFAIL.
  */
 export async function cnamesOf(hosts: string[], resolve?: ResolveCname, timeoutMs = DNS_TIMEOUT_MS): Promise<{ cnames: Record<string, string[]>; unknown: string[] }> {
   const resolver = resolve ? undefined : new Resolver({ timeout: 2000, tries: 2 })
@@ -432,7 +433,7 @@ export async function cnamesOf(hosts: string[], resolve?: ResolveCname, timeoutM
       try {
         next = (await ask(name))[0]?.toLowerCase().replace(/\.$/, '')
       } catch (e) {
-        if (!['ENODATA', 'ENOTFOUND'].includes(String((e as { code?: unknown })?.code))) return
+        if (!['ENODATA', 'ENOTFOUND'].includes(String((e as { code?: unknown })?.code)) && site(name) === site(host)) return
       }
       if (!next || next === host || found[host]?.includes(next)) break
       ;(found[host] ??= []).push(next)

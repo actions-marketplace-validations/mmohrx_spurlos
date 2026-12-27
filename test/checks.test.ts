@@ -73,6 +73,13 @@ describe('a tracker cloaked by CNAME', () => {
     expect(cookies({ ...scan, cookies: [{ ...c, domain: 'firma.de' }] }).level).toBe('yellow')
   })
 
+  test('tag managers and trackers seen cloaked on real sites are known by where the CNAME leads', () => {
+    const targets = { 'tp-emea.exactag.com': 'Exactag', 'khmms.eat.attntags.com': 'Attentive', 'omt.dm.de.greylabeldelivery.com': 'Tealium iQ', 'c2-firma-de.tinypass.com': 'Piano (Tinypass, Cxense)' }
+    for (const [cname, name] of Object.entries(targets)) expect(cloaking({ ...scan, cnames: { 'metrics.firma.de': [cname] } })('metrics.firma.de')?.service.name).toBe(name)
+    // no tracker: its subdomain stays the site's
+    expect(cloaking({ ...scan, cnames: { 'cp.firma.de': ['x.with.contentpass.net'] } })('cp.firma.de')).toBeUndefined()
+  })
+
   test('IDs of others that go to it, and its own that go to others, are cookie syncing', () => {
     const cloak = cloaking(scan)
     const id = { name: 'IDE', domain: '.doubleclick.net', value: 'abc123456789' }
@@ -421,6 +428,8 @@ describe('services', () => {
   })
 
   test('cookie names are prefixes', () => {
+    for (const c of ['_pcid', '__tbc', 'xbc', 'cX_P']) expect(serviceOfCookie(c)?.name).toBe('Piano (Tinypass, Cxense)')
+    expect(serviceOfCookie('__attentive_id')?.name).toBe('Attentive')
     expect(serviceOfCookie('_ga_ABC123')?.name).toBe('Google Analytics')
     expect(serviceOfCookie('_hjSessionUser_1')?.name).toBe('Hotjar')
     expect(serviceOfCookie('warenkorb')).toBeUndefined()

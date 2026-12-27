@@ -92,6 +92,10 @@ describe('scan', { timeout: 30_000 }, () => {
       cnames: { 'a.x.de': ['b.y.net', 'c.z.net'], 'l1.x.de': ['l2.x.de'] },
       unknown: ['stuck.x.de', 'refused.x.de'],
     })
+    // an error after the chain has left the site is its end; before that, the host stays open
+    const chain: Record<string, string> = { 'cp.x.de': 'x.pass.net', 'x.pass.net': 'x.b-cdn.net', 'in.x.de': 'in2.x.de' }
+    const fails = (host: string) => (chain[host] ? Promise.resolve([chain[host]]) : failed('ESERVFAIL'))
+    expect(await cnamesOf(['cp.x.de', 'in.x.de'], fails)).toEqual({ cnames: { 'cp.x.de': ['x.pass.net', 'x.b-cdn.net'], 'in.x.de': ['in2.x.de'] }, unknown: ['in.x.de'] })
     // a flood of subdomains is cut off, and what was cut is said
     const many = Array.from({ length: 5000 }, (_, i) => `h${i}.x.de`)
     let asked = 0
@@ -199,6 +203,7 @@ describe('scan', { timeout: 30_000 }, () => {
     // what Chromium says when it will not connect at all
     expect(MESSAGES.de.failed('https://a.example/', 'page.goto: net::ERR_SSL_VERSION_OR_CIPHER_MISMATCH at https://a.example/')).toContain('oft nur das veraltete TLS 1.0 oder 1.1')
     expect(MESSAGES.en.failed('https://a.example/', 'page.goto: net::ERR_CERT_DATE_INVALID at https://a.example/')).toContain('The certificate is invalid (ERR_CERT_DATE_INVALID).')
+    expect(MESSAGES.de.failed('https://a.example/', 'page.goto: net::ERR_SSL_PROTOCOL_ERROR at https://a.example/')).toContain('bricht die verschlüsselte Verbindung ab (ERR_SSL_PROTOCOL_ERROR).')
   })
 
   test('a privacy policy as a PDF opens as a download, and counts as reachable; a script in its link is no text', async () => {
