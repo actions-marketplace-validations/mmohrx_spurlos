@@ -641,7 +641,7 @@ li::before { content: "●"; position: absolute; left: -18px }
 .note { margin: 0; padding: 4px 14px 10px 40px; color: var(--dim); font-size: 14px }
 .warn { color: var(--yellow) }
 footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px }
-@media print { main { max-width: none; padding: 0 } .check, .shot { break-inside: avoid } .report + .report { break-before: page; border: 0 }
+@media print { main { max-width: none; padding: 0 1px } .check, .shot { break-inside: avoid } .report + .report { break-before: page; border: 0 }
   summary.head::after, details[open] > summary.head::after { content: none } }
 `
 

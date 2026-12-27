@@ -80,7 +80,7 @@ spurlos checks only a few basics that can be told without a click; each one miss
 - Form fields (`input`, `select`, `textarea`, without buttons and hidden fields) have a label: a `<label>`, `aria-label`, `aria-labelledby` or `title`. A `placeholder` does not count. Invisible fields, such as honeypots against spam, do not count here either.
 - The viewport allows zooming: no `user-scalable=no` (or `0`) and no `maximum-scale` under 2.
 
-A link to an accessibility statement spurlos recognizes by “barrierefrei”, “Zugänglichkeit” or “accessibility” in its text or address, and names it; if there is none, that is only a note, without a light. The check does not say whether the site is accessible, nor whether it needs such a statement.
+A link to an accessibility statement spurlos recognizes by “Barrierefreiheit”, “Zugänglichkeit” or “accessibility” in its text or the path of its address, if the text has at most 40 characters (longer ones are headlines), and names it; if there is none, that is only a note, without a light. The check does not say whether the site is accessible, nor whether it needs such a statement.
 
 ## Amount of data
 

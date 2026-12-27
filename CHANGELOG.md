@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 59 more services, among them Xandr, Magnite, The Trade Desk, Comscore, Chartbeat and Triple Whale, and more hosts and cookies of known ones. Cookies of Snowplow, Mapp, Adobe and others that were yellow as unknown are now red as trackers; those of bot protection and load balancers (AWS WAF, DataDome, F5, Azure) and of more cookie banners are green.
+- An accessibility statement is no longer confused with links that only mention something accessible, such as a hotel, a bathroom or a news story, which could also hide the real one.
+- The PDF no longer cuts off the right border of the boxes.
+
 ## 0.9.0 – 2026-12-27
 
 - With `--pages`, an overview now comes before the reports, as text, HTML and PDF: each page with its worst light, and what each subpage adds. In HTML, it links to the reports.

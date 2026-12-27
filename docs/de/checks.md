@@ -80,7 +80,7 @@ spurlos prüft nur ein paar Grundlagen, die sich ohne Klick feststellen lassen, 
 - Formularfelder (`input`, `select`, `textarea`, ohne Buttons und versteckte Felder) haben eine Beschriftung: ein `<label>`, `aria-label`, `aria-labelledby` oder `title`. Ein `placeholder` zählt nicht. Unsichtbare Felder, etwa Honigtöpfe gegen Spam, zählen auch hier nicht.
 - Der Viewport lässt Zoomen zu: kein `user-scalable=no` (oder `0`) und kein `maximum-scale` unter 2.
 
-Einen Link auf eine Erklärung zur Barrierefreiheit erkennt spurlos an „barrierefrei“, „Zugänglichkeit“ oder „Accessibility“ in Text oder Adresse und nennt ihn; fehlt er, steht das nur als Hinweis da, ohne Ampel. Ob die Seite barrierefrei ist, sagt die Prüfung nicht, auch nicht, ob sie eine solche Erklärung braucht.
+Einen Link auf eine Erklärung zur Barrierefreiheit erkennt spurlos an „Barrierefreiheit“, „Zugänglichkeit“ oder „Accessibility“ im Text oder im Pfad der Adresse, wenn der Text höchstens 40 Zeichen hat (längere sind Überschriften), und nennt ihn; fehlt er, steht das nur als Hinweis da, ohne Ampel. Ob die Seite barrierefrei ist, sagt die Prüfung nicht, auch nicht, ob sie eine solche Erklärung braucht.
 
 ## Datenmenge
 

@@ -135,8 +135,10 @@ const isNecessary = (s: Service | undefined) => s?.category === 'necessary' || s
 export const isTracker = (s: Service | undefined) => s?.category === 'tracking' || s?.category === 'session-replay'
 
 // names in services.json are prefixes (_ga also covers GA4's _ga_ABC123),
-// or with a leading * suffixes (*-session covers Laravel's <app>-session)
-const matches = (name: string) => (pattern: string) => (pattern.startsWith('*') ? name.endsWith(pattern.slice(1)) : name.startsWith(pattern))
+// with a leading * suffixes (*-session covers Laravel's <app>-session), with a leading = the whole name (=hs, too short
+// for a prefix)
+const matches = (name: string) => (pattern: string) =>
+  pattern.startsWith('*') ? name.endsWith(pattern.slice(1)) : pattern.startsWith('=') ? name === pattern.slice(1) : name.startsWith(pattern)
 
 export function serviceOfCookie(name: string): Service | undefined {
   return services.find(s => s.cookies?.some(matches(name)))
@@ -959,13 +961,17 @@ export function blocksZoom(viewport: string): boolean {
   return scalable === 'no' || scalable === '0' || (props.has('maximum-scale') && Number.isFinite(max) && max < 2)
 }
 
-const STATEMENT = /barrierefrei|accessibility|zugänglichkeit/i
+// the noun: "barrierefrei" alone also names what a page writes about, an accessible hotel, bathroom or PDF
+const STATEMENT = /barrierefreiheit|accessibility|zugänglichkeit/i
+// longer ones are headlines and teasers, not the link in a footer
+const STATEMENT_MAX = 40
 
-/** The link to an accessibility statement, by its text, else its address; one on the page's own site first. */
+/** The link to an accessibility statement, by its short text, else a part of its path; one on the page's own site first. */
 export function statementLink(links: Link[], pageUrl: string): Link | undefined {
   const own = site(new URL(pageUrl).hostname)
   const rank = (l: Link) => (site(new URL(l.href).hostname) === own ? 0 : 2) + (STATEMENT.test(l.text) ? 0 : 1)
-  return links.filter(l => /^https?:/.test(l.href) && (STATEMENT.test(l.text) || STATEMENT.test(l.href))).sort((a, b) => rank(a) - rank(b))[0]
+  const inPath = (l: Link) => new URL(l.href).pathname.split('/').some(part => part.length <= STATEMENT_MAX && STATEMENT.test(part))
+  return links.filter(l => /^https?:/.test(l.href) && l.text.length <= STATEMENT_MAX && (STATEMENT.test(l.text) || inPath(l))).sort((a, b) => rank(a) - rank(b))[0]
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  access, accessibility, blocksZoom, cloaking, indexing, consentMode, cookieIds, policy, servicesNamed, compare, mobile, carried, leaks, load, consentManagers, preconnects, cookies, disclosure, findings, fingerprinting, forms, headers, https, legal, legalLinks, resources, serviceOfCookie, serviceOfStorage, serviceOfHost,
+  access, accessibility, blocksZoom, cloaking, indexing, consentMode, cookieIds, policy, servicesNamed, compare, mobile, carried, leaks, load, consentManagers, preconnects, cookies, disclosure, findings, fingerprinting, forms, headers, https, legal, legalLinks, resources, serviceOfCookie, serviceOfStorage, serviceOfHost, statementLink,
   banner, embeds, tcf, tcPurposes, thirdParty, weakCsp, type Banner, type Result,
 } from '../src/checks.ts'
 import { iceHost, type Scan, type Visit } from '../src/scan.ts'
@@ -410,6 +410,21 @@ describe('own servers on other sites', () => {
   })
 })
 
+test('an accessibility statement is a short link about accessibility, not whatever is called accessible', () => {
+  const found = (...links: [text: string, href: string][]) => statementLink(links.map(([text, href]) => ({ text, href })), 'https://www.firma.de/')?.href
+  const noise: [string, string][] = [
+    ['ADFC-Umfrage: Radfahren oft nicht barrierefrei', 'https://www.firma.de/neuigkeit/adfc-umfrage-radfahren-oft-nicht-barrierefrei'],
+    ['Barrierefreier Badumbau', 'https://www.firma.de/barrierefreies-wohnen/badumbau'],
+    ['Hotel Beispiel, Köln, 6.218 Bewertungen, Parkplätze, Barrierefreiheit', 'https://www.firma.de/hotel'],
+    ['Hotels', 'https://www.firma.de/suche?label=barrierefreiheit'],
+    ['Weiterlesen', 'https://www.firma.de/2026/neue-umfrage-zur-barrierefreiheit-im-radverkehr'],
+  ]
+  expect(found(...noise)).toBeUndefined()
+  expect(found(...noise, ['Erklärung zur Barrierefreiheit', 'https://www.firma.de/bf'])).toBe('https://www.firma.de/bf')
+  expect(found(['Bedienungshilfen', 'https://www.firma.de/de/accessibility/'])).toBe('https://www.firma.de/de/accessibility/')
+  expect(found(['', 'https://www.firma.de/barrierefreiheit'])).toBe('https://www.firma.de/barrierefreiheit')
+})
+
 describe('services', () => {
   test('the most specific host wins', () => {
     expect(serviceOfHost('maps.googleapis.com')?.name).toBe('Google Maps')
@@ -436,6 +451,12 @@ describe('services', () => {
     expect(serviceOfCookie('packeroo-session')?.name).toBe('Session')
     expect(serviceOfCookie('laravel_session')?.name).toBe('Session')
     expect(serviceOfCookie('XSRF-TOKEN')?.name).toBe('CSRF-Token')
+  })
+
+  test('a leading = asks for the whole name, for names too short for a prefix', () => {
+    expect(serviceOfCookie('hs')?.name).toBe('Wix')
+    expect(serviceOfCookie('RT')?.name).toBe('Akamai mPulse')
+    for (const c of ['hsk', 'RTL', '=hs']) expect(serviceOfCookie(c)).toBeUndefined()
   })
 })
 
