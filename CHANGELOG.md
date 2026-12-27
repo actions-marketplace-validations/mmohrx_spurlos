@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 – 2026-12-27
 
 - spurlos now finds trackers cloaked by CNAME: a subdomain of the site, such as `metrics.company.com`, that DNS leads to the server of a known tracker, statistics service or tag manager. Before, it counted as the site's own; now it is a red third-party server, and the other checks (data passed on, fingerprinting, privacy policy, cookies, forms, embedded files) take it for the tracker's too. For that, spurlos asks DNS about the subdomains the page itself uses. In `--json`, the chains are under `scan.cnames`, the target under `cname` of the server. If DNS gives no answer for a subdomain, the check is yellow and names it. With `--baseline`, such a server shows as new.
 - The check "Third-party servers" now reads the consent a page reports by the IAB TCF, from the cookie banner's interface (`__tcfapi`) and from the TC string in the addresses of requests (`gdpr_consent`). Consent for any purpose before a click is a red finding; none is a note, and so is a banner that says the GDPR does not apply to the visit; one whose interface does not answer is yellow. In `--json`, it is under `tcf`, the banner's answer under `scan.tcf`.
