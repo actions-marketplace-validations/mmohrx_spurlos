@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>TCF</title>
+  <script>
+    // a banner's interface as TCF 2.2 describes it; what it reports comes from the address
+    const q = new URLSearchParams(location.search)
+    window.__tcfapi = (command, version, callback, id) => {
+      if (q.has('stub')) return
+      if (command === 'removeEventListener') return callback(true)
+      const consents = Object.fromEntries((q.get('p') ?? '').split(',').filter(Boolean).map(p => [p, true]))
+      callback({ listenerId: 1, gdprApplies: !q.has('us'), eventStatus: 'cmpuishown', purpose: { consents: { 10: false, ...consents, x: '<b>' }, legitimateInterests: { 2: true } } }, true)
+    }
+  </script>
+</head>
+<body>
+  <h1>TCF</h1>
+  <a href="/impressum">Impressum</a> <a href="/datenschutz">Datenschutz</a>
+</body>
+</html>

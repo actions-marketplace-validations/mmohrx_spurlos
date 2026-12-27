@@ -312,6 +312,11 @@ export type Scan = {
    * when none showed. Missing in a scan of an older spurlos.
    */
   banner?: string[]
+  /**
+   * what the cookie banner's TCF interface (__tcfapi) told after the first move: the purposes it reports consent for, and
+   * whether it takes the GDPR to apply. Missing where there is none or it did not answer.
+   */
+  tcf?: { purposes: number[]; applies?: boolean }
   /** what <meta name="generator"> says, often the CMS and its version */
   generator?: string
   /** what <meta name="robots"> and <meta name="googlebot"> say, joined by a comma */
@@ -555,6 +560,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
     for (const r of requests.slice(before)) r.afterMove = true
     // the banner as it stands now, after the move: some only show once the visitor moves
     const banner = await bannerButtons(page)
+    const tcf = await tcfState(page)
 
     const jar = await context.cookies()
     // what other sites' cookies hold turns up in requests to a third: cookie syncing. Only the values are compared, none kept
@@ -679,6 +685,7 @@ export async function scan(url: string, options: ScanOptions = {}): Promise<Scan
     if (timing) result.timing = timing
     if (metaCsp) result.metaCsp = metaCsp
     if (metaReferrer) result.metaReferrer = metaReferrer
+    if (tcf) result.tcf = tcf
     if (generator) result.generator = generator
     if (robots) result.metaRobots = robots
     if (screenshot) result.screenshot = screenshot
@@ -812,6 +819,36 @@ async function bannerButtons(page: Page): Promise<string[]> {
     ),
   )
   return [...new Set(found.flat())].slice(0, 50)
+}
+
+/**
+ * Asks the cookie banner what it tells ad servers of the visitor's consent, by the interface the TCF gives every
+ * script for that: it only reads, and chooses nothing. A stub whose banner never loaded does not answer; neither may
+ * hold up the scan. What comes back is the page's word, so only numbers of purposes and true or false get through.
+ */
+async function tcfState(page: Page): Promise<Scan['tcf']> {
+  return page
+    .evaluate(
+      () =>
+        new Promise<{ purposes: number[]; applies?: boolean } | undefined>(resolve => {
+          const api = (window as any).__tcfapi
+          if (typeof api !== 'function') return resolve(undefined)
+          setTimeout(() => resolve(undefined), 2000)
+          // getTCData is gone since TCF 2.2; a listener is told the present state at once
+          api('addEventListener', 2, (data: any, success: boolean) => {
+            try {
+              if (!success || !data) return
+              if (typeof data.listenerId === 'number') api('removeEventListener', 2, () => {}, data.listenerId)
+              const consents = data.purpose?.consents ?? {}
+              const purposes = Array.from({ length: 24 }, (_, i) => i + 1).filter(p => consents[p] === true)
+              resolve({ purposes, ...(typeof data.gdprApplies === 'boolean' ? { applies: data.gdprApplies } : {}) })
+            } catch {
+              resolve(undefined)
+            }
+          })
+        }),
+    )
+    .catch(() => undefined)
 }
 
 /** A second, separate browser for opening single URLs: only the documents load, nothing of it counts towards the scan. */

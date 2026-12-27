@@ -26,6 +26,11 @@ export type OwnReason = 'option' | 'certificate' | 'name' | 'platform'
  */
 export type ConsentMode = { gcs: string; ads: 'granted' | 'denied'; analytics: 'granted' | 'denied' }
 /**
+ * What the page says of the visitor's consent by the IAB's TCF before any click: purposes, the numbers of those it
+ * reports consent for, none if empty · applies: false where the cookie banner says the GDPR does not apply to this visit
+ */
+export type Tcf = { purposes: number[]; applies?: false }
+/**
  * preconnect: no request went to it, the page only opened a connection ahead (<link rel="preconnect">, Link header) ·
  * afterMove: every request to it came only once spurlos moved the mouse and scrolled ·
  * cname: a subdomain of the page's own site that is only another name for this server of a known tracker
@@ -68,7 +73,7 @@ export type AccessibilityProblem = 'lang' | 'images' | 'fields' | 'zoom'
 export type MobileProblem = 'viewport' | 'overflow'
 
 export type Result =
-  | { check: 'third-party'; level: Level; hosts: ThirdParty[]; consent: string[]; selfHosted: string[]; platform?: string; consentMode?: ConsentMode; banner?: Banner; embeds?: string[] }
+  | { check: 'third-party'; level: Level; hosts: ThirdParty[]; consent: string[]; selfHosted: string[]; platform?: string; consentMode?: ConsentMode; tcf?: Tcf; banner?: Banner; embeds?: string[] }
   | { check: 'cookies'; level: Level; cookies: CookieFinding[]; storage: StorageFinding[] }
   | { check: 'legal'; level: Level; pages: LegalPage[] }
   | { check: 'policy'; level: Level; read: boolean; url?: string; services: PolicyService[] }
@@ -318,6 +323,45 @@ export function consentMode(scan: Scan): ConsentMode | undefined {
 /** Consent Mode granting anything before a click is red: Google's tags then set cookies and use the data as if agreed. */
 export const consentModeGranted = (c: ConsentMode | undefined): boolean => c !== undefined && (c.ads === 'granted' || c.analytics === 'granted')
 
+/**
+ * The purposes a TC string (version 2) reports consent for; undefined if it is none, such as a macro an ad server left
+ * unfilled. Its core is base64url: six bits of version first, at bit 152 one bit for each of the 24 purposes.
+ */
+export function tcPurposes(tcString: string): number[] | undefined {
+  const core = tcString.split('.')[0] ?? ''
+  if (!/^[\w-]{36,}$/.test(core)) return undefined
+  const bytes = Buffer.from(core, 'base64url')
+  const bit = (i: number) => ((bytes[i >> 3] ?? 0) >> (7 - (i & 7))) & 1
+  if (bytes[0]! >> 2 !== 2) return undefined
+  return Array.from({ length: 24 }, (_, i) => i + 1).filter(p => bit(151 + p))
+}
+
+/**
+ * The consent by the TCF, as the cookie banner's interface tells it (scan.tcf) and as requests hand it on in
+ * gdpr_consent; of several the one with the most purposes, as any before a click is too much. A request with gdpr=0
+ * does not count, nor does any where the banner itself says the GDPR does not apply. Legitimate interest is no consent
+ * and left out. Undefined where the page does not use the TCF.
+ */
+export function tcf(scan: Scan): Tcf | undefined {
+  if (scan.tcf?.applies === false) return { purposes: [], applies: false }
+  const found = scan.tcf ? [list(scan.tcf.purposes)] : []
+  for (const r of list(scan.requests)) {
+    let query: URLSearchParams
+    try {
+      query = new URL(r.url).searchParams
+    } catch {
+      continue
+    }
+    const purposes = query.get('gdpr') === '0' ? undefined : tcPurposes(query.get('gdpr_consent') ?? '')
+    if (purposes) found.push(purposes)
+  }
+  const most = found.sort((a, b) => b.length - a.length)[0]
+  return most && { purposes: most }
+}
+
+/** consent reported before a click is red: who reads it takes the visitor to have agreed */
+export const tcfGranted = (c: Tcf | undefined): boolean => c !== undefined && list(c.purposes).length > 0
+
 // what a site can embed as a frame that waits for a click: a video, a map, a post
 export const EMBEDDED = ['video', 'maps', 'social']
 
@@ -379,10 +423,11 @@ export function thirdParty(scan: Scan): Extract<Result, { check: 'third-party' }
   const { hosts, selfHosted } = thirdPartyFound(scan)
   const platform = platformOf(scan)
   const mode = consentMode(scan)
+  const iab = tcf(scan)
   const choice = banner(scan)
   const framed = embeds(scan)
-  const level = worst([...hosts.map(hostLevel), ...(consentModeGranted(mode) ? ['red' as const] : []), ...(choice ? [bannerLevel(choice)] : [])])
-  return { check: 'third-party', level, hosts, consent: consentManagers(scan), selfHosted, ...(platform ? { platform: platform.name } : {}), ...(mode ? { consentMode: mode } : {}), ...(choice ? { banner: choice } : {}), ...(framed.length ? { embeds: framed } : {}) }
+  const level = worst([...hosts.map(hostLevel), ...(consentModeGranted(mode) || tcfGranted(iab) ? ['red' as const] : []), ...(choice ? [bannerLevel(choice)] : [])])
+  return { check: 'third-party', level, hosts, consent: consentManagers(scan), selfHosted, ...(platform ? { platform: platform.name } : {}), ...(mode ? { consentMode: mode } : {}), ...(iab ? { tcf: iab } : {}), ...(choice ? { banner: choice } : {}), ...(framed.length ? { embeds: framed } : {}) }
 }
 
 /**
@@ -983,6 +1028,7 @@ export const key = {
   /** hosts of a known service share one key: see hostKey */
   host: (host: string) => `third-party ${hostKey(host)}`,
   consentMode: 'consent-mode granted',
+  tcf: 'tcf granted',
   banner: (refuses: boolean) => `consent-banner ${refuses ? 'reject' : 'no-reject'}`,
   cookie: (c: { name: string; domain: string }) => `cookie ${c.name} ${c.domain}`,
   storage: (e: { area: string; key: string }) => `storage ${e.area} ${e.key}`,
@@ -1042,7 +1088,7 @@ function unnumbered(r: Result): Finding[] {
       // the hosts of one service are one finding, at their worst
       const byKey = new Map<string, Level[]>()
       for (const h of list(r.hosts)) byKey.set(key.host(h.host), [...(byKey.get(key.host(h.host)) ?? []), hostLevel(h)])
-      return [...[...byKey].map(([k, levels]) => ({ key: k, level: worst(levels) })), ...(consentModeGranted(r.consentMode) ? [{ key: key.consentMode, level: 'red' as const }] : []), ...(r.banner && !r.banner.reject ? [{ key: key.banner(false), level: 'yellow' as const }] : [])]
+      return [...[...byKey].map(([k, levels]) => ({ key: k, level: worst(levels) })), ...(consentModeGranted(r.consentMode) ? [{ key: key.consentMode, level: 'red' as const }] : []), ...(tcfGranted(r.tcf) ? [{ key: key.tcf, level: 'red' as const }] : []), ...(r.banner && !r.banner.reject ? [{ key: key.banner(false), level: 'yellow' as const }] : [])]
     case 'cookies':
       return [
         ...list(r.cookies).map(c => ({ key: key.cookie(c), level: cookieLevel({ ...c, missing: list(c.missing) }) })),

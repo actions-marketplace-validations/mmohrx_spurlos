@@ -1,5 +1,5 @@
 import {
-  abroad, bannerLevel, EMBEDDED, isTracker, certLevel, consentModeGranted, load, cookieLevel, leakLevel, accessLevel, fingerprintLevel, legalBlocked, SEVERITY, disclosureLevel, formLevel, httpLevel, hostLevel, key, legalLevel, numbered, resourceLevel, storageLevel, withoutQuery,
+  abroad, bannerLevel, EMBEDDED, isTracker, certLevel, consentModeGranted, tcfGranted, load, cookieLevel, leakLevel, accessLevel, fingerprintLevel, legalBlocked, SEVERITY, disclosureLevel, formLevel, httpLevel, hostLevel, key, legalLevel, numbered, resourceLevel, storageLevel, withoutQuery,
   type Comparison, type Level, type OwnReason, type Result, type ThirdParty,
 } from './checks.ts'
 import type { Subpage } from './pages.ts'
@@ -108,6 +108,10 @@ function unkeyed(t: Messages, r: Result, now: number): Section {
       const granted = consentModeGranted(mode)
       const modeItems = mode && granted ? [item(key.consentMode, 'red', `Google Consent Mode (gcs=${mode.gcs})`, t.consentModeGranted(mode.ads === 'granted', mode.analytics === 'granted'))] : []
       const modeNotes = mode ? [granted ? t.consentModeGrantedNote : t.consentModeDenied(mode.gcs)] : []
+      // the same by the TCF, for every ad server that reads it
+      const iab = r.tcf
+      if (iab && tcfGranted(iab)) modeItems.push(item(key.tcf, 'red', 'IAB TCF', t.tcfGranted(iab.purposes)))
+      if (iab) modeNotes.push(tcfGranted(iab) ? t.tcfGrantedNote : iab.applies === false ? t.tcfNotApplied : t.tcfDenied)
       // what the banner offers without a click; a baseline from an older spurlos has none
       const choice = r.banner
       const bannerItems = choice ? [item(key.banner(!!choice.reject), bannerLevel(choice), t.bannerLabel, choice.reject ? t.bannerReject(choice.reject) : t.bannerNoReject(choice.accept))] : []

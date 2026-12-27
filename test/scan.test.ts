@@ -70,6 +70,18 @@ describe('scan', { timeout: 30_000 }, () => {
     expect(text(s, runChecks(s), 'en')).toContain('Adobe Analytics, cloaked by CNAME to shop.example.sc.omtrdc.net (1 request)')
   })
 
+  test('what the cookie banner reports by the TCF is asked without a click; a stub that never answers is no answer', async () => {
+    const at = async (query: string) => {
+      const s = await scan(`${SITE}/tcf.html?${query}`, { setup: offline, fetch: redirects })
+      return { tcf: s.tcf, level: pick(runChecks(s), 'third-party').level, de: text(s, runChecks(s), 'de', { verbose: true }) }
+    }
+    const [granted, denied, abroad, stub] = await Promise.all([at('p=1,7'), at(''), at('us&p=1'), at('stub')])
+    expect(granted).toMatchObject({ tcf: { purposes: [1, 7], applies: true }, level: 'red', de: expect.stringContaining('IAB TCF – meldet Zustimmung zu 2 Zwecken (1, 7), bevor jemand etwas gewählt hat') })
+    expect(denied).toMatchObject({ tcf: { purposes: [], applies: true }, level: 'green', de: expect.stringContaining('vor jeder Wahl keine Zustimmung') })
+    expect(abroad).toMatchObject({ level: 'green', de: expect.stringContaining('die DSGVO gelte für diesen') })
+    expect(stub.tcf).toBeUndefined()
+  })
+
   test('CNAMEs are followed hop by hop; a loop ends, and a resolver that never answers holds nothing up', async () => {
     const names: Record<string, string> = { 'a.x.de': 'B.y.net.', 'b.y.net': 'c.z.net', 'l1.x.de': 'l2.x.de', 'l2.x.de': 'l1.x.de' }
     const resolve = (host: string) => (host === 'stuck.x.de' ? new Promise<string[]>(() => {}) : names[host] ? Promise.resolve([names[host]]) : Promise.reject(new Error('ENODATA')))

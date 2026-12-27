@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   access, accessibility, blocksZoom, indexing, consentMode, cookieIds, policy, servicesNamed, compare, mobile, carried, leaks, load, consentManagers, preconnects, cookies, disclosure, findings, fingerprinting, forms, headers, https, legal, legalLinks, resources, serviceOfCookie, serviceOfStorage, serviceOfHost,
-  banner, embeds, thirdParty, weakCsp, type Banner, type Result,
+  banner, embeds, tcf, tcPurposes, thirdParty, weakCsp, type Banner, type Result,
 } from '../src/checks.ts'
 import { iceHost, type Scan, type Visit } from '../src/scan.ts'
 
@@ -78,6 +78,39 @@ describe('a tracker cloaked by CNAME', () => {
     expect(thirdParty({ ...base, url: at, finalUrl: at, cnames: { 'x.etracker.com': ['y.etracker.de'] }, requests: [req('x.etracker.com')] }).hosts).toEqual([])
     const { cnames: _, ...old } = scan
     expect(thirdParty(old).hosts).toEqual([])
+  })
+})
+
+describe('IAB TCF', () => {
+  /** a TC string's core with these purposes, the fields before them as zeros but the version */
+  const tc = (purposes: number[], version = 2) => {
+    const bits = Array.from({ length: 232 }, () => 0)
+    for (let i = 0; i < 6; i++) bits[i] = (version >> (5 - i)) & 1
+    for (const p of purposes) bits[151 + p] = 1
+    return Buffer.from(Array.from({ length: 29 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2))).toString('base64url')
+  }
+  const ad = (query: string) => ({ url: `https://ads.anders.de/x?${query}`, host: 'ads.anders.de', type: 'image' })
+
+  test('a TC string tells its purposes; anything else is none', () => {
+    // from the IAB's own description of the format
+    expect(tcPurposes('COvFyGBOvFyGBAbAAAENAPCAAOAAAAAAAAAAAEEUACCKAAA.IFoEUQQgAIQwgIwQABAEAAAAOIAACAIAAAAQAIAgEAACEAAAAAgAQBAAAAAAAGBAAgAAAAAAAFAAECAAAgAAQARAEQAAAAAJAAIAAgAAAYQEAAAQmAgBC3ZAYzUw')).toEqual([1, 2, 3])
+    expect(tcPurposes(tc([1, 24]))).toEqual([1, 24])
+    expect(tcPurposes(tc([]))).toEqual([])
+    for (const none of ['', '${GDPR_CONSENT_755}', 'abc', tc([1], 1)]) expect(tcPurposes(none)).toBeUndefined()
+  })
+
+  test('consent before a click is red, from the banner or from a request; of several the most counts', () => {
+    const r = thirdParty({ ...base, tcf: { purposes: [], applies: true }, requests: [ad(`gdpr=1&gdpr_consent=${tc([1])}`), ad(`gdpr_consent=${tc([1, 3, 4])}`)] })
+    expect(r.tcf).toEqual({ purposes: [1, 3, 4] })
+    expect(findings(r)).toContainEqual({ key: 'tcf granted', level: 'red' })
+    expect(thirdParty({ ...base, tcf: { purposes: [1], applies: true } })).toMatchObject({ level: 'red', tcf: { purposes: [1] } })
+  })
+
+  test('no consent, gdpr=0 and a banner for which the GDPR does not apply change no light; without the TCF there is nothing', () => {
+    expect(thirdParty({ ...base, tcf: { purposes: [], applies: true } })).toMatchObject({ level: 'green', tcf: { purposes: [] } })
+    expect(tcf({ ...base, requests: [ad(`gdpr=0&gdpr_consent=${tc([1])}`)] })).toBeUndefined()
+    expect(thirdParty({ ...base, tcf: { purposes: [1, 2], applies: false } })).toMatchObject({ level: 'green', tcf: { purposes: [], applies: false } })
+    expect(thirdParty(base)).not.toHaveProperty('tcf')
   })
 })
 
