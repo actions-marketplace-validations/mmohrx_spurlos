@@ -110,7 +110,7 @@ The exact rules are in [docs/en/checks.md](docs/en/checks.md): which headers are
 
 ## For AI assistants (MCP)
 
-`spurlos mcp` starts an [MCP](https://modelcontextprotocol.io) server over stdio. An assistant like Claude can then check sites itself, e.g. when asked “Check example.com and explain what is red”. The server offers one tool, `scan`, with `url` and optionally `lang` (`de`, `en`), `format` (`text` or `json`) `own` (a list of host names, as with `--own`) `mobile` (`true` as with `--mobile`) and `gpc` (`true` as with `--gpc`). It runs on your machine, like the CLI: the assistant starts it itself and talks to it over stdin and stdout. There is no open port, so it needs no token either.
+`spurlos mcp` starts an [MCP](https://modelcontextprotocol.io) server over stdio. An assistant like Claude can then check sites itself, e.g. when asked “Check example.com and explain what is red”. The server offers one tool, `scan`, with `url` and optionally `lang` (`de`, `en`), `format` (`text` or `json`), `own` (a list of host names, as with `--own`), `mobile` (`true` as with `--mobile`) and `gpc` (`true` as with `--gpc`). It runs on your machine, like the CLI: the assistant starts it itself and talks to it over stdin and stdout. There is no open port, so it needs no token either.
 
 In Claude Code:
 
@@ -160,7 +160,7 @@ node src/cli.ts <url>
 
 ## Contributing
 
-A service is missing, a light seems wrong, or you have an idea: [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to contribute (in German; issues and pull requests in English are welcome). Please report security holes not as an issue but as described in [`SECURITY.md`](SECURITY.md).
+A service is missing, a light seems wrong, or you have an idea: [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to contribute (issues and pull requests are welcome in English or German). Please report security holes not as an issue but as described in [`SECURITY.md`](SECURITY.md).
 
 ## Support
 
