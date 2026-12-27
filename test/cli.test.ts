@@ -4,7 +4,10 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+
+// each run starts a process, some tests several: more than the default 5 s on a slow CI machine
+vi.setConfig({ testTimeout: 30_000 })
 
 // only what the CLI decides before it opens a page: these runs need no network
 const cli = (...args: string[]) => spawnSync(process.execPath, ['src/cli.ts', ...args], { encoding: 'utf8', env: { ...process.env, SPURLOS_LANG: 'de' } })
